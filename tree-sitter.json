@@ -1,0 +1,31 @@
+{
+  "$schema": "https://tree-sitter.github.io/tree-sitter/assets/schemas/config.schema.json",
+  "grammars": [
+    {
+      "name": "npmrc",
+      "title": "npmrc",
+      "scope": "source.npmrc",
+      "path": ".",
+      "file-types": [".npmrc", "npmrc"],
+      "injection-regex": "^npmrc$",
+      "highlights": "queries/highlights.scm",
+      "external-files": ["src/tokens.h"]
+    }
+  ],
+  "metadata": {
+    "version": "0.1.0",
+    "license": "MIT",
+    "description": "Tree-sitter grammar for npm CLI configuration files.",
+    "links": {
+      "repository": "https://github.com/konomanoasa/tree-sitter-npmrc"
+    }
+  },
+  "bindings": {
+    "c": false,
+    "go": false,
+    "node": true,
+    "python": true,
+    "rust": true,
+    "swift": false
+  }
+}

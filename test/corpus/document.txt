@@ -1,0 +1,51 @@
+==================
+An empty file contains no settings
+==================
+
+---
+
+(document)
+
+==================
+The first equals sign separates a registry key from its URL
+:cst
+==================
+registry=https://registry.npmjs.org/
+---
+
+0:0  - 0:36   document
+0:0  - 0:36     pair
+0:0  - 0:8        key: key
+0:0  - 0:8          key_text `registry`
+0:8  - 0:9        "="
+0:9  - 0:36       value: bare_value
+0:9  - 0:36         value_text `https://registry.npmjs.org/`
+
+==================
+Comments and blank lines separate two settings
+==================
+foo = one
+
+  ; comment
+# another comment
+bar=two
+
+---
+
+(document
+  (pair key: (key (key_text)) value: (bare_value (value_text)))
+  (comment (comment_marker) (comment_text))
+  (comment (comment_marker) (comment_text))
+  (pair key: (key (key_text)) value: (bare_value (value_text))))
+
+==================
+A BOM precedes two assignments separated by CRLF
+==================
+﻿a=1
+b=2
+
+---
+
+(document
+  (pair key: (key (key_text)) value: (bare_value (value_text)))
+  (pair key: (key (key_text)) value: (bare_value (value_text))))

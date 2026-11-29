@@ -1,0 +1,48 @@
+==================
+Empty bare and quoted values keep the equals sign
+==================
+cache= 
+other=""
+---
+
+(document
+  (pair key: (key (key_text)))
+  (pair key: (key (key_text)) value: (quoted_value)))
+
+==================
+Ordinary value characters include equals signs and inline comment markers
+==================
+cache=tmp # note;literal=ok
+---
+
+(document
+  (pair key: (key (key_text)) value: (bare_value (value_text))))
+
+==================
+Quoted backslash and quote escapes preserve the surrounding text
+==================
+x="a\"b\\c\t"
+---
+
+(document
+  (pair key: (key (key_text)) value: (quoted_value (value_text) (escape) (value_text) (escape) (value_text))))
+
+==================
+Single quotes and ordinary dollar signs are bare value characters
+==================
+x='foo$bar'
+---
+
+(document
+  (pair key: (key (key_text)) value: (bare_value (value_text))))
+
+==================
+Horizontal padding separates two invalid runs after a closed quote
+==================
+x="ok"   tail more
+---
+
+(document
+  (pair key: (key (key_text)) value: (quoted_value (value_text)
+    issue: (syntax_issue (invalid_syntax (unexpected_value_text)))
+    issue: (syntax_issue (invalid_syntax (unexpected_value_text))))))

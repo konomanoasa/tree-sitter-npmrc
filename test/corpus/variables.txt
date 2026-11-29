@@ -1,0 +1,48 @@
+==================
+Variables split the text of bare and quoted values
+==================
+cache=${HOME}/.npm
+node-options="${NODE_OPTIONS?} --use-system-ca"
+---
+
+(document
+  (pair key: (key (key_text)) value: (bare_value (variable_reference name: (variable_name)) (value_text)))
+  (pair key: (key (key_text)) value: (quoted_value (variable_reference name: (variable_name)) (value_text))))
+
+==================
+The fallback marker requires a variable name
+==================
+x=${?}
+---
+
+(document
+  (pair key: (key (key_text)) value: (bare_value (variable_reference issue: (syntax_issue (invalid_syntax (missing_variable_name)))))))
+
+==================
+EOF inside a quoted reference retains each missing delimiter
+==================
+x="${A
+---
+
+(document
+  (pair key: (key (key_text)) value: (quoted_value (variable_reference name: (variable_name) issue: (syntax_issue (incomplete_syntax (missing_variable_close)))) issue: (syntax_issue (incomplete_syntax (missing_quote))))))
+
+==================
+A line break ends an unfinished reference and quote
+==================
+x="${A
+next=ok
+---
+
+(document
+  (pair key: (key (key_text)) value: (quoted_value (variable_reference name: (variable_name) issue: (syntax_issue (invalid_syntax (missing_variable_close)))) issue: (syntax_issue (invalid_syntax (missing_quote)))))
+  (pair key: (key (key_text)) value: (bare_value (value_text))))
+
+==================
+A character after the fallback recovers to the surrounding value
+==================
+x=${VAR?rest
+---
+
+(document
+  (pair key: (key (key_text)) value: (bare_value (variable_reference name: (variable_name) issue: (syntax_issue (invalid_syntax (missing_variable_close)))) (value_text))))
