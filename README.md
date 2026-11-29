@@ -6,7 +6,7 @@
 [![PyPI](https://img.shields.io/pypi/v/konomanoasa-tree-sitter-npmrc)](https://pypi.org/project/konomanoasa-tree-sitter-npmrc/)
 
 [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for
-npm CLI 12.2.3 configuration files.
+npm CLI configuration files 12.2.3.
 
 ## Installation
 
