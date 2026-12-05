@@ -9,9 +9,6 @@ const missing = [
 const problems = [
   ["invalid_encoding", "invalid_syntax", "invalid_encoding"],
   ["unexpected_tail", "invalid_syntax", "unexpected_value_text"],
-  ["absent_key", "invalid_syntax", "missing_key_name"],
-  ["invalid_array_name", "invalid_syntax", "missing_key_name"],
-  ["incomplete_array_name", "incomplete_syntax", "missing_key_name"],
   ...missing.flatMap((name) => [
     [`invalid_${name}`, "invalid_syntax", `missing_${name}`],
     [`incomplete_${name}`, "incomplete_syntax", `missing_${name}`],
@@ -26,6 +23,15 @@ function missingAtBoundary($, name) {
   return choice(issue($, `invalid_${name}`), issue($, `incomplete_${name}`));
 }
 
+function valuePart($, text, ...additional) {
+  return choice(
+    alias(text, $.value_text),
+    ...additional,
+    $.variable_reference,
+    issue($, "invalid_encoding"),
+  );
+}
+
 export default grammar({
   name: "npmrc",
   extras: ($) => [$._padding],
@@ -37,7 +43,6 @@ export default grammar({
     $._first_text,
     $._bare_text,
     $._quoted_text,
-    $.escape,
     $.variable_name,
     $._fallback,
     $.comment_text,
@@ -59,7 +64,7 @@ export default grammar({
 
     pair: ($) =>
       seq(
-        choice(field("key", $.key), issue($, "absent_key")),
+        choice(field("key", $.key), issue($, "invalid_key_name")),
         choice(
           seq(
             "=",
@@ -74,11 +79,7 @@ export default grammar({
         seq(
           field("scope", choice($.package_scope, $.registry_scope)),
           ":",
-          choice(
-            $._key_body,
-            issue($, "absent_key"),
-            missingAtBoundary($, "key_name"),
-          ),
+          choice($._key_body, missingAtBoundary($, "key_name")),
         ),
       ),
     _key_body: ($) =>
@@ -87,35 +88,15 @@ export default grammar({
           repeat1(choice($.key_text, issue($, "invalid_encoding"))),
           optional($.array_marker),
         ),
-        seq(missingAtBoundary($, "array_name"), $.array_marker),
+        seq(missingAtBoundary($, "key_name"), $.array_marker),
       ),
 
     bare_value: ($) =>
-      seq(
-        choice(
-          alias($._first_text, $.value_text),
-          $.variable_reference,
-          issue($, "invalid_encoding"),
-        ),
-        repeat(
-          choice(
-            alias($._bare_text, $.value_text),
-            $.variable_reference,
-            issue($, "invalid_encoding"),
-          ),
-        ),
-      ),
+      seq(valuePart($, $._first_text), repeat(valuePart($, $._bare_text))),
     quoted_value: ($) =>
       seq(
         '"',
-        repeat(
-          choice(
-            alias($._quoted_text, $.value_text),
-            $.escape,
-            $.variable_reference,
-            issue($, "invalid_encoding"),
-          ),
-        ),
+        repeat(valuePart($, $._quoted_text, $.escape)),
         choice(
           seq(
             '"',
@@ -126,6 +107,7 @@ export default grammar({
           missingAtBoundary($, "quote"),
         ),
       ),
+    escape: () => token(choice("\\\\", '\\"')),
     variable_reference: ($) =>
       seq(
         "${",

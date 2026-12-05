@@ -6,7 +6,7 @@
       "title": "npmrc",
       "scope": "source.npmrc",
       "path": ".",
-      "file-types": [".npmrc", "npmrc"],
+      "file-types": [".npmrc"],
       "injection-regex": "^npmrc$",
       "highlights": "queries/highlights.scm",
       "external-files": ["src/tokens.h"]
