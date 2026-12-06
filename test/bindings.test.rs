@@ -7,6 +7,7 @@ fn parses_a_registry_setting_and_captures_its_name() {
   let language = grammar::LANGUAGE.into();
   let mut parser = Parser::new();
   parser.set_language(&language).unwrap();
+  assert_eq!(language.name(), Some("npmrc"));
   let tree = parser.parse(source, None).unwrap();
   let root = tree.root_node();
   assert_eq!(root.kind(), "document");

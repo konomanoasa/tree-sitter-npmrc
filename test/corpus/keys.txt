@@ -6,8 +6,36 @@ Package and path-qualified registry keys keep their scopes
 ---
 
 (document
-  (pair key: (key scope: (package_scope) (key_text)) value: (bare_value (value_text)))
-  (pair key: (key scope: (registry_scope) (key_text)) value: (bare_value (variable_reference name: (variable_name)))))
+  (pair
+    key: (key
+      scope: (package_scope)
+      (key_text))
+    value: (bare_value
+      (value_text)))
+  (pair
+    key: (key
+      scope: (registry_scope)
+      (key_text))
+    value: (bare_value
+      (variable_reference
+        name: (variable_name)))))
+
+==================
+Blanks inside a scoped name remain inside the name leaf
+:cst
+==================
+@t: a =x
+---
+
+0:0 - 0:8   document
+0:0 - 0:8     pair
+0:0 - 0:5       key: key
+0:0 - 0:2         scope: package_scope `@t`
+0:2 - 0:3         ":"
+0:3 - 0:5         key_text ` a`
+0:6 - 0:7       "="
+0:7 - 0:8       value: bare_value
+0:7 - 0:8         value_text `x`
 
 ==================
 The first colon delimits a package scope only when it follows a name
@@ -35,6 +63,42 @@ The first colon delimits a package scope only when it follows a name
 1:8 - 1:9         value_text `x`
 
 ==================
+A registry prefix can be completed by appending its key and assignment
+==================
+//host/:
+---
+
+(document
+  (pair
+    key: (key
+      scope: (registry_scope)
+      issue: (syntax_issue
+        (incomplete_syntax
+          (missing_key_name))))
+    issue: (syntax_issue
+      (incomplete_syntax
+        (missing_assignment_operator)))))
+
+==================
+A missing scoped name ends the key before assignment padding
+:cst
+==================
+@t: =1
+---
+
+0:0 - 0:6   document
+0:0 - 0:6     pair
+0:0 - 0:3       key: key
+0:0 - 0:2         scope: package_scope `@t`
+0:2 - 0:3         ":"
+0:3 - 0:3         issue: syntax_issue
+0:3 - 0:3           invalid_syntax
+0:3 - 0:3             missing_key_name
+0:4 - 0:5       "="
+0:5 - 0:6       value: bare_value
+0:5 - 0:6         value_text `1`
+
+==================
 Only the final attached brackets form the array marker
 ==================
 internal[]brackets=1
@@ -44,10 +108,27 @@ spaced []=3
 ---
 
 (document
-  (pair key: (key (key_text)) value: (bare_value (value_text)))
-  (pair key: (key (key_text) (array_marker)) value: (bare_value (value_text)))
-  (pair key: (key (key_text)) value: (bare_value (value_text)))
-  (pair key: (key (key_text)) value: (bare_value (value_text))))
+  (pair
+    key: (key
+      (key_text))
+    value: (bare_value
+      (value_text)))
+  (pair
+    key: (key
+      (key_text)
+      (array_marker))
+    value: (bare_value
+      (value_text)))
+  (pair
+    key: (key
+      (key_text))
+    value: (bare_value
+      (value_text)))
+  (pair
+    key: (key
+      (key_text))
+    value: (bare_value
+      (value_text))))
 
 ==================
 An array marker retains ownership when its name is missing
@@ -56,7 +137,14 @@ An array marker retains ownership when its name is missing
 ---
 
 (document
-  (pair key: (key issue: (syntax_issue (invalid_syntax (missing_key_name))) (array_marker)) value: (bare_value (value_text))))
+  (pair
+    key: (key
+      issue: (syntax_issue
+        (invalid_syntax
+          (missing_key_name)))
+      (array_marker))
+    value: (bare_value
+      (value_text))))
 
 ==================
 A nameless array marker is final at a newline and can become key text at EOF
@@ -87,48 +175,3 @@ A nameless array marker is final at a newline and can become key text at EOF
 1:5 - 1:5       issue: syntax_issue
 1:5 - 1:5         incomplete_syntax
 1:5 - 1:5           missing_assignment_operator
-
-==================
-A registry prefix can be completed by appending its key and assignment
-==================
-//host/:
----
-
-(document
-  (pair key: (key scope: (registry_scope) issue: (syntax_issue (incomplete_syntax (missing_key_name)))) issue: (syntax_issue (incomplete_syntax (missing_assignment_operator)))))
-
-==================
-Blanks inside a scoped name remain inside the name leaf
-:cst
-==================
-@t: a =x
----
-
-0:0 - 0:8   document
-0:0 - 0:8     pair
-0:0 - 0:5       key: key
-0:0 - 0:2         scope: package_scope `@t`
-0:2 - 0:3         ":"
-0:3 - 0:5         key_text ` a`
-0:6 - 0:7       "="
-0:7 - 0:8       value: bare_value
-0:7 - 0:8         value_text `x`
-
-==================
-A missing scoped name ends the key before assignment padding
-:cst
-==================
-@t: =1
----
-
-0:0 - 0:6   document
-0:0 - 0:6     pair
-0:0 - 0:3       key: key
-0:0 - 0:2         scope: package_scope `@t`
-0:2 - 0:3         ":"
-0:3 - 0:3         issue: syntax_issue
-0:3 - 0:3           invalid_syntax
-0:3 - 0:3             missing_key_name
-0:4 - 0:5       "="
-0:5 - 0:6       value: bare_value
-0:5 - 0:6         value_text `1`

@@ -7,8 +7,18 @@ key[] = two
 ---
 
 (document
-  (pair key: (key (key_text) (array_marker)) value: (bare_value (value_text)))
-  (pair key: (key (key_text) (array_marker)) value: (bare_value (value_text))))
+  (pair
+    key: (key
+      (key_text)
+      (array_marker))
+    value: (bare_value
+      (value_text)))
+  (pair
+    key: (key
+      (key_text)
+      (array_marker))
+    value: (bare_value
+      (value_text))))
 
 ==================
 An empty file-level key leaves the issue on the assignment
@@ -17,7 +27,12 @@ An empty file-level key leaves the issue on the assignment
 ---
 
 (document
-  (pair issue: (syntax_issue (invalid_syntax (missing_key_name))) value: (bare_value (value_text))))
+  (pair
+    issue: (syntax_issue
+      (invalid_syntax
+        (missing_key_name)))
+    value: (bare_value
+      (value_text))))
 
 ==================
 A bare name at EOF can still receive an assignment
@@ -26,7 +41,12 @@ flag
 ---
 
 (document
-  (pair key: (key (key_text)) issue: (syntax_issue (incomplete_syntax (missing_assignment_operator)))))
+  (pair
+    key: (key
+      (key_text))
+    issue: (syntax_issue
+      (incomplete_syntax
+        (missing_assignment_operator)))))
 
 ==================
 A section-shaped line leaves the next assignment independent
@@ -36,8 +56,17 @@ next=on
 ---
 
 (document
-  (pair key: (key (key_text)) issue: (syntax_issue (invalid_syntax (missing_assignment_operator))))
-  (pair key: (key (key_text)) value: (bare_value (value_text))))
+  (pair
+    key: (key
+      (key_text))
+    issue: (syntax_issue
+      (invalid_syntax
+        (missing_assignment_operator))))
+  (pair
+    key: (key
+      (key_text))
+    value: (bare_value
+      (value_text))))
 
 ==================
 A missing key and text after the closing quote have independent ranges

@@ -33,10 +33,22 @@ bar=two
 ---
 
 (document
-  (pair key: (key (key_text)) value: (bare_value (value_text)))
-  (comment (comment_marker) (comment_text))
-  (comment (comment_marker) (comment_text))
-  (pair key: (key (key_text)) value: (bare_value (value_text))))
+  (pair
+    key: (key
+      (key_text))
+    value: (bare_value
+      (value_text)))
+  (comment
+    (comment_marker)
+    (comment_text))
+  (comment
+    (comment_marker)
+    (comment_text))
+  (pair
+    key: (key
+      (key_text))
+    value: (bare_value
+      (value_text))))
 
 ==================
 A BOM precedes two assignments separated by CRLF
@@ -47,5 +59,13 @@ b=2
 ---
 
 (document
-  (pair key: (key (key_text)) value: (bare_value (value_text)))
-  (pair key: (key (key_text)) value: (bare_value (value_text))))
+  (pair
+    key: (key
+      (key_text))
+    value: (bare_value
+      (value_text)))
+  (pair
+    key: (key
+      (key_text))
+    value: (bare_value
+      (value_text))))
