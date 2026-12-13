@@ -167,7 +167,6 @@ static enum Token scan_token(TSLexer *lexer, const bool *valid) {
       advance(lexer);
     } while (lexer->lookahead == -1);
     lexer->mark_end(lexer);
-    // An edit inside the next UTF-8 character can extend the invalid range.
     if (lexer->lookahead >= 0x80) advance(lexer);
     return INVALID_ENCODING;
   }

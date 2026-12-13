@@ -26,3 +26,8 @@ export function parseUtf8(input, ...edits) {
   assert.equal(result.status, 0, result.stdout + result.stderr);
   return result.stdout;
 }
+
+export function point(source, index) {
+  const lines = source.slice(0, index).split("\n");
+  return { row: lines.length - 1, column: lines.at(-1).length };
+}

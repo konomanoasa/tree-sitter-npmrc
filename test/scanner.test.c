@@ -7,19 +7,19 @@ typedef struct {
   size_t offset, end;
 } MockLexer;
 
-static void read_char(TSLexer *lexer, bool skip) {
+static void mock_advance(TSLexer *lexer, bool skip) {
   (void)skip;
   MockLexer *mock = (MockLexer *)lexer;
   assert(mock->input[mock->offset] != '\0');
   lexer->lookahead = mock->input[++mock->offset];
 }
 
-static void mark(TSLexer *lexer) {
+static void mock_mark_end(TSLexer *lexer) {
   MockLexer *mock = (MockLexer *)lexer;
   mock->end = mock->offset;
 }
 
-static bool eof(const TSLexer *lexer) {
+static bool mock_eof(const TSLexer *lexer) {
   return lexer->lookahead == '\0';
 }
 
@@ -28,9 +28,9 @@ static MockLexer source(const char *input) {
     MockLexer
   ){.lexer =
       {.lookahead = input[0],
-        .advance = read_char,
-        .mark_end = mark,
-        .eof = eof},
+        .advance = mock_advance,
+        .mark_end = mock_mark_end,
+        .eof = mock_eof},
     .input = input};
 }
 
