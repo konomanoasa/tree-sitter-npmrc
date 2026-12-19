@@ -1,11 +1,10 @@
 import assert from "node:assert/strict";
-import { mkdtempSync, readFileSync, rmSync, writeFileSync } from "node:fs";
-import { tmpdir } from "node:os";
+import { readFileSync, writeFileSync } from "node:fs";
 import { join } from "node:path";
 import { test } from "node:test";
 import Npmrc from "@konomanoasa/tree-sitter-npmrc";
 import Parser from "tree-sitter";
-import { runTreeSitter } from "../scripts/tree-sitter.js";
+import { createTreeSitter } from "../scripts/tree-sitter.js";
 
 import { createParser } from "./support/parser.js";
 
@@ -63,32 +62,26 @@ test("source leaves keep their capture through a missing quote and an invalid ta
 });
 
 test("the CLI highlighter accepts the configured Tree-sitter and Neovim captures", () => {
-  const dir = mkdtempSync(join(tmpdir(), "npmrc-highlights-"));
-  try {
-    const config = join(dir, "config.json");
-    writeFileSync(config, JSON.stringify({ "parser-directories": [dir] }));
-    const names = JSON.parse(readFileSync(".tsqueryrc.json", "utf8"))
-      .valid_captures.highlights;
-    const captures = join(dir, "captures.txt");
-    writeFileSync(captures, Object.keys(names).join("\n"));
-    const result = runTreeSitter(
-      [
-        "highlight",
-        "--check",
-        "--quiet",
-        "--grammar-path",
-        ".",
-        "--config-path",
-        config,
-        "--captures-path",
-        captures,
-      ],
-      { input: "@team:registry=example" },
-    );
-    assert.ifError(result.error);
-    assert.equal(result.status, 0, result.stdout + result.stderr);
-    assert.doesNotMatch(result.stderr, /non-standard highlight capture/i);
-  } finally {
-    rmSync(dir, { force: true, recursive: true });
-  }
+  using runner = createTreeSitter();
+  const names = JSON.parse(readFileSync(".tsqueryrc.json", "utf8"))
+    .valid_captures.highlights;
+  const captures = join(runner.directory, "captures.txt");
+  writeFileSync(captures, Object.keys(names).join("\n"));
+  const result = runner.run(
+    [
+      "highlight",
+      "--check",
+      "--quiet",
+      "--grammar-path",
+      ".",
+      "--config-path",
+      runner.configPath,
+      "--captures-path",
+      captures,
+    ],
+    { input: "@team:registry=example" },
+  );
+  assert.ifError(result.error);
+  assert.equal(result.status, 0, result.stdout + result.stderr);
+  assert.doesNotMatch(result.stderr, /non-standard highlight capture/i);
 });
