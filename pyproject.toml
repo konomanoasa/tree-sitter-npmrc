@@ -1,7 +1,7 @@
 [project]
 name = "konomanoasa-tree-sitter-npmrc"
 version = "0.3.1"
-description = "Tree-sitter grammar for npm CLI configuration files."
+description = "Tree-sitter grammar for npmrc."
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]

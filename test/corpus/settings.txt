@@ -35,68 +35,140 @@ An empty file-level key leaves the issue on the assignment
       (value_text))))
 
 ==================
-A bare name at EOF can still receive an assignment
+A bare flag has no synthetic value or assignment
 ==================
+ignore-scripts
+---
+
+(document
+  (pair
+    key: (key
+      (key_text))))
+
+==================
+Sections group entries and comments through the next header
+==================
+root=x
+[one.two]
+# note
 flag
+[]
+[one.two]
+tag=
 ---
 
 (document
-  (pair
-    key: (key
-      (key_text))
-    issue: (syntax_issue
-      (incomplete_syntax
-        (missing_assignment_operator)))))
-
-==================
-A section-shaped line leaves the next assignment independent
-==================
-[group]
-next=on
----
-
-(document
-  (pair
-    key: (key
-      (key_text))
-    issue: (syntax_issue
-      (invalid_syntax
-        (missing_assignment_operator))))
   (pair
     key: (key
       (key_text))
     value: (bare_value
+      (value_text)))
+  (section
+    header: (section_header
+      name: (section_name
+        (section_text)
+        (section_text)))
+    (comment
+      (comment_marker)
+      (comment_text))
+    (pair
+      key: (key
+        (key_text))))
+  (section
+    header: (section_header))
+  (section
+    header: (section_header
+      name: (section_name
+        (section_text)
+        (section_text)))
+    (pair
+      key: (key
+        (key_text)))))
+
+==================
+A literal backslash before a dot in single quotes escapes the separator
+==================
+['a\\.b']
+---
+
+(document
+  (section
+    header: (section_header
+      name: (section_name
+        (section_text)
+        (escape)
+        (section_text)))))
+
+==================
+Only complete unindented headers take precedence over assignments
+==================
+ [x]
+[x]=v
+[x
+[x] # note
+[a=b]  
+x=next
+---
+
+(document
+  (pair
+    key: (key
+      (key_text)))
+  (pair
+    key: (key
+      (key_text))
+    value: (bare_value
+      (value_text)))
+  (pair
+    key: (key
+      (key_text)))
+  (pair
+    key: (key
+      (key_text))
+    (comment
+      (comment_marker)
+      (comment_text)))
+  (section
+    header: (section_header
+      name: (section_name
+        (section_text)))
+    (pair
+      key: (key
+        (key_text))
+      value: (bare_value
+        (value_text)))))
+
+==================
+Whitespace before an equals sign represents an empty name
+==================
+  =hi
+---
+
+(document
+  (pair
+    value: (bare_value
       (value_text))))
 
 ==================
-A missing key and text after the closing quote have independent ranges
-:cst
+Missing keys do not change the following value or setting
 ==================
 a=ok
 ="x"bad
 z=
 ---
 
-0:0 - 2:2   document
-0:0 - 0:4     pair
-0:0 - 0:1       key: key
-0:0 - 0:1         key_text `a`
-0:1 - 0:2       "="
-0:2 - 0:4       value: bare_value
-0:2 - 0:4         value_text `ok`
-1:0 - 1:7     pair
-1:0 - 1:0       issue: syntax_issue
-1:0 - 1:0         invalid_syntax
-1:0 - 1:0           missing_key_name
-1:0 - 1:1       "="
-1:1 - 1:7       value: quoted_value
-1:1 - 1:2         "\""
-1:2 - 1:3         value_text `x`
-1:3 - 1:4         "\""
-1:4 - 1:7         issue: syntax_issue
-1:4 - 1:7           invalid_syntax
-1:4 - 1:7             unexpected_value_text `bad`
-2:0 - 2:2     pair
-2:0 - 2:1       key: key
-2:0 - 2:1         key_text `z`
-2:1 - 2:2       "="
+(document
+  (pair
+    key: (key
+      (key_text))
+    value: (bare_value
+      (value_text)))
+  (pair
+    issue: (syntax_issue
+      (invalid_syntax
+        (missing_key_name)))
+    value: (bare_value
+      (value_text)))
+  (pair
+    key: (key
+      (key_text))))

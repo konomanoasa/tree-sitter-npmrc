@@ -5,20 +5,33 @@
 
 (key_text) @property
 
-(package_scope) @module
+[
+  (package_scope)
+  (section_text)
+] @module
 
 (registry_scope) @string.special.url
 
-(array_marker) @punctuation.bracket
+[
+  (array_marker)
+  "["
+  "]"
+] @punctuation.bracket
 
 (value_text) @string
 
-(escape) @string.escape
+[
+  (escape)
+  (escape_prefix)
+  (escape_digits)
+] @string.escape
 
 (variable_name) @variable
 
 [
   ":"
+  "."
+  "'"
   "\""
 ] @punctuation.delimiter
 
@@ -28,6 +41,7 @@
 ] @operator
 
 [
-  "${"
+  "$"
+  "{"
   "}"
 ] @punctuation.special

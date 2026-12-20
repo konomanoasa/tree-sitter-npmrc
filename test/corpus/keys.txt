@@ -63,48 +63,50 @@ The first colon delimits a package scope only when it follows a name
 1:8 - 1:9         value_text `x`
 
 ==================
-A registry prefix can be completed by appending its key and assignment
+A scope followed by an empty name is still a key
 ==================
 //host/:
+@t: =1
 ---
 
 (document
   (pair
     key: (key
-      scope: (registry_scope)
-      issue: (syntax_issue
-        (incomplete_syntax
-          (missing_key_name))))
-    issue: (syntax_issue
-      (incomplete_syntax
-        (missing_assignment_operator)))))
+      scope: (registry_scope)))
+  (pair
+    key: (key
+      scope: (package_scope))
+    value: (bare_value
+      (value_text))))
 
 ==================
-A missing scoped name ends the key before assignment padding
-:cst
+Brackets directly after a scope mark an array of the scoped key
 ==================
-@t: =1
+@t:[]=a
+//h/:[] =b
 ---
 
-0:0 - 0:6   document
-0:0 - 0:6     pair
-0:0 - 0:3       key: key
-0:0 - 0:2         scope: package_scope `@t`
-0:2 - 0:3         ":"
-0:3 - 0:3         issue: syntax_issue
-0:3 - 0:3           invalid_syntax
-0:3 - 0:3             missing_key_name
-0:4 - 0:5       "="
-0:5 - 0:6       value: bare_value
-0:5 - 0:6         value_text `1`
+(document
+  (pair
+    key: (key
+      scope: (package_scope)
+      (array_marker))
+    value: (bare_value
+      (value_text)))
+  (pair
+    key: (key
+      scope: (registry_scope)
+      (array_marker))
+    value: (bare_value
+      (value_text))))
 
 ==================
-Only the final attached brackets form the array marker
+Only the last brackets after nonempty text mark an array
 ==================
-internal[]brackets=1
-multiple[][]=2
-spaced []=3
-[] []=4
+a[]b=x
+k[][]=v
+k []=y
+[]=v
 ---
 
 (document
@@ -121,7 +123,8 @@ spaced []=3
       (value_text)))
   (pair
     key: (key
-      (key_text))
+      (key_text)
+      (array_marker))
     value: (bare_value
       (value_text)))
   (pair
@@ -131,47 +134,19 @@ spaced []=3
       (value_text))))
 
 ==================
-An array marker retains ownership when its name is missing
+Key comments end at the assignment even with an escaped marker
 ==================
-[]=v
+a\#b;note=v
 ---
 
 (document
   (pair
     key: (key
-      issue: (syntax_issue
-        (invalid_syntax
-          (missing_key_name)))
-      (array_marker))
+      (key_text)
+      (escape)
+      (key_text))
+    (comment
+      (comment_marker)
+      (comment_text))
     value: (bare_value
       (value_text))))
-
-==================
-A nameless array marker is final at a newline and can become key text at EOF
-:cst
-==================
-[]
-@t:[]
----
-
-0:0 - 1:5   document
-0:0 - 0:2     pair
-0:0 - 0:2       key: key
-0:0 - 0:0         issue: syntax_issue
-0:0 - 0:0           invalid_syntax
-0:0 - 0:0             missing_key_name
-0:0 - 0:2         array_marker `[]`
-0:2 - 0:2       issue: syntax_issue
-0:2 - 0:2         invalid_syntax
-0:2 - 0:2           missing_assignment_operator
-1:0 - 1:5     pair
-1:0 - 1:5       key: key
-1:0 - 1:2         scope: package_scope `@t`
-1:2 - 1:3         ":"
-1:3 - 1:3         issue: syntax_issue
-1:3 - 1:3           incomplete_syntax
-1:3 - 1:3             missing_key_name
-1:3 - 1:5         array_marker `[]`
-1:5 - 1:5       issue: syntax_issue
-1:5 - 1:5         incomplete_syntax
-1:5 - 1:5           missing_assignment_operator
