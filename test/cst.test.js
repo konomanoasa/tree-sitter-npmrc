@@ -28,6 +28,142 @@ test("variable punctuation separates text and quoted JSON escapes retain their s
   );
 });
 
+test("variable names retain their source and split only escapes active in the enclosing field", () => {
+  const parser = createParser();
+  for (const { source, expected } of [
+    {
+      source: `x="\${a\\u0041}"`,
+      expected: [
+        ["variable_name_text", "a"],
+        ["unicode_escape", "\\u0041"],
+      ],
+    },
+    {
+      source: `x='\${a\\u0041}'`,
+      expected: [["variable_name_text", "a\\u0041"]],
+    },
+    {
+      source: `"\${\\n\\u0041?}"=v`,
+      expected: [
+        ["escape", "\\n"],
+        ["unicode_escape", "\\u0041"],
+      ],
+    },
+    {
+      source: `x="\${a\\x\\u123b\\u123}"`,
+      expected: [
+        ["variable_name_text", "a\\x"],
+        ["unicode_escape", "\\u123b"],
+        ["variable_name_text", "\\u123"],
+      ],
+    },
+    {
+      source: `@\${a\\#b:c}:registry=v`,
+      expected: [
+        ["variable_name_text", "a"],
+        ["escape", "\\#"],
+        ["variable_name_text", "b:c"],
+      ],
+    },
+    { source: `x=\${a\\.b}`, expected: [["variable_name_text", "a\\.b"]] },
+    {
+      source: `["\${a\\.b}"]`,
+      expected: [
+        ["variable_name_text", "a"],
+        ["escape", "\\."],
+        ["variable_name_text", "b"],
+      ],
+    },
+  ]) {
+    const root = parser.parse(source).rootNode;
+    assert.equal(root.hasError, false, source);
+    const [reference] = root.descendantsOfType("variable_reference");
+    const name = reference.childForFieldName("name");
+    assert.equal(reference.parent?.childForFieldName("name"), null, source);
+    assert.equal(name?.type, "variable_name", source);
+    assert.equal(name?.text, expected.map(([, text]) => text).join(""), source);
+    assert.deepEqual(
+      name?.children.map((child) => [child.type, child.text]),
+      expected,
+      source,
+    );
+  }
+});
+
+test("only literal separators after an assignment mark the affected setting", () => {
+  const parser = createParser();
+  for (const separator of ["\u2028", "\u2029"]) {
+    for (const { line, owner, value } of [
+      { line: `x= ${separator} a`, owner: "pair", value: "a" },
+      { line: `x=a ${separator} #tail`, owner: "pair", value: "a" },
+      { line: `x= ${separator} `, owner: "pair", value: undefined },
+      { line: `x="v"${separator}`, owner: "pair", value: '"v"' },
+      { line: `x=${separator}'v'`, owner: "pair", value: "'v'" },
+      {
+        line: `x=a ${separator} b`,
+        owner: "bare_value",
+        value: `a ${separator} b`,
+      },
+      {
+        line: `x="a" ${separator} b"`,
+        owner: "quoted_value",
+        value: `"a" ${separator} b"`,
+      },
+      {
+        line: `x='\${a${separator}b}'`,
+        owner: "variable_name",
+        value: `'\${a${separator}b}'`,
+      },
+      { line: `x=v ; a${separator}b`, owner: "comment", value: "v" },
+    ]) {
+      const root = parser.parse(`${line}\r\nnext=ok`).rootNode;
+      const label = JSON.stringify(line);
+      assert.equal(root.hasError, false, label);
+      const pair = root.firstNamedChild;
+      assert.equal(pair?.type, "pair", label);
+      assert.equal(pair?.childForFieldName("key")?.text, "x", label);
+      assert.equal(pair?.childForFieldName("value")?.text, value, label);
+      assert.equal(root.lastNamedChild?.text, "next=ok", label);
+      const issues = root.descendantsOfType("syntax_issue");
+      assert.equal(issues.length, 1, label);
+      const [issue] = issues;
+      assert.equal(issue.parent?.type, owner, label);
+      assert.equal(
+        issue.parent?.childForFieldName("issue")?.id,
+        issue.id,
+        label,
+      );
+      assert.equal(
+        issue.toString(),
+        "(syntax_issue (invalid_syntax (invalid_line_separator)))",
+        label,
+      );
+      for (const node of [
+        issue,
+        ...issue.descendantsOfType([
+          "invalid_syntax",
+          "invalid_line_separator",
+        ]),
+      ]) {
+        assert.equal(node.startIndex, line.indexOf(separator), label);
+        assert.equal(node.text, separator, label);
+      }
+    }
+    const clean = parser.parse(
+      [
+        `# x=${separator}`,
+        `x${separator}=ok`,
+        `\${a${separator}b}=1`,
+        `x#comment${separator}=ok`,
+        `[a=b${separator}c]`,
+        'x="a\\u2028\\u2029b"',
+      ].join("\n"),
+    ).rootNode;
+    assert.equal(clean.hasError, false);
+    assert.deepEqual(clean.descendantsOfType("syntax_issue"), []);
+  }
+});
+
 test("a BOM, embedded NUL and undecodable UTF-8 retain original byte ranges", () => {
   const input = Buffer.concat([
     Buffer.from("\uFEFFkey=左\0"),
@@ -50,6 +186,46 @@ test("a BOM, embedded NUL and undecodable UTF-8 retain original byte ranges", ()
     ["key_text", "1:0", "1:2"],
     ["value_text", "1:3", "1:6"],
   ]);
+});
+
+test("only the first leading U+FEFF is excluded before classifying keys and headers", () => {
+  const parser = createParser();
+  for (const { prefix, missing, owner } of [
+    { prefix: "", missing: [0, 0], owner: "section" },
+    { prefix: "\uFEFF", missing: [1, 1], owner: "section" },
+    { prefix: "\uFEFF\uFEFF", missing: null, owner: "document" },
+  ]) {
+    const label = `${prefix.length} leading U+FEFF`;
+    const assignment = parser.parse(`${prefix}=v`).rootNode;
+    assert.equal(assignment.hasError, false, label);
+    const pair = assignment.firstNamedChild;
+    assert.equal(pair?.childForFieldName("key"), null, label);
+    assert.equal(pair?.childForFieldName("value")?.text, "v", label);
+    const issue = pair?.childForFieldName("issue");
+    assert.deepEqual(
+      issue ? [issue.startIndex, issue.endIndex] : null,
+      missing,
+      label,
+    );
+    if (issue) {
+      assert.equal(
+        issue.toString(),
+        "(syntax_issue (invalid_syntax (missing_key_name)))",
+        label,
+      );
+    }
+
+    const root = parser.parse(`${prefix}[a]\ntag=next`).rootNode;
+    assert.equal(root.hasError, false, label);
+    const first = root.firstNamedChild;
+    const field = owner === "section" ? "header" : "key";
+    const name = first?.childForFieldName(field);
+    assert.equal(name?.text, "[a]", label);
+    assert.equal(name?.startIndex, prefix.length, label);
+    const setting = root.descendantsOfType("pair").at(-1);
+    assert.equal(setting?.text, "tag=next", label);
+    assert.equal(setting?.parent?.type, owner, label);
+  }
 });
 
 function parseRanges(parser, source, ...ranges) {
@@ -123,19 +299,59 @@ test("literal fragments coalesce before a comment and a closing quote", () => {
   );
 });
 
-test("reference escaping counts decoded backslashes in each quote context", () => {
+test("single quotes expose a complete JSON string with optional spaces and tabs", () => {
+  const parser = createParser();
+  for (const { inner, expected } of [
+    {
+      inner: ` \t"a'\\"b" \t`,
+      expected: ['"', "value_text", "escape", "value_text", '"'],
+    },
+    { inner: '""', expected: ['"', '"'] },
+    { inner: '"a\\n', expected: ["value_text"] },
+    { inner: '"a\\n"x', expected: ["value_text"] },
+    { inner: '"a\\n\\x"', expected: ["value_text"] },
+    { inner: '\u00a0"a\\n"', expected: ["value_text"] },
+    { inner: '"a\\n"\f', expected: ["value_text"] },
+  ]) {
+    const source = `x='${inner}'`;
+    const root = parser.parse(source).rootNode;
+    assert.equal(root.hasError, false, source);
+    const value = root.firstNamedChild?.childForFieldName("value");
+    assert.equal(value?.type, "quoted_value", source);
+    assert.deepEqual(
+      value?.children.map((node) => node.type),
+      ["'", ...expected, "'"],
+      source,
+    );
+  }
+});
+
+test("reference escaping uses decoded backslashes only when the context permits decoding", () => {
   const parser = createParser();
   for (const { source, expected } of [
     { source: `x=\\\${A}`, expected: [] },
     { source: `x=\\\\\${A}`, expected: [] },
     { source: `x=\\\\\\\${A}`, expected: ["A"] },
     { source: `x='\\\\\${A}'`, expected: ["A"] },
+    { source: `x='"\\\\\${A}"'`, expected: [] },
+    { source: `x='"\\\\\${A}\\x"'`, expected: ["A"] },
     { source: `x="\\\\\${A}"`, expected: [] },
     { source: `x="\\\\\\\\\${A}"`, expected: ["A"] },
     { source: `x="\\\\\\"\${A}"`, expected: ["A"] },
     { source: `x="\\\\\\"\\\\\${A}"`, expected: [] },
     { source: `x="\\u005c\${A}"`, expected: [] },
     { source: `x="\\\\\\u005c\${A}"`, expected: ["A"] },
+    { source: `x="\\u005C\${A}\\x"`, expected: ["A"] },
+    { source: `x="\\x\\\\\${A}"`, expected: ["A"] },
+    { source: `x="\\\\\${A}\\u123"`, expected: ["A"] },
+    { source: `x="\\\\\${A}\\u12fg"`, expected: ["A"] },
+    { source: `x="\\\\\${A}\t"`, expected: ["A"] },
+    { source: `x="\\\\\${A}\0"`, expected: ["A"] },
+    { source: `x="\\\\\${A}"z"`, expected: ["A"] },
+    { source: `x="\\\\\${A}\\"`, expected: ["A"] },
+    { source: `x="\\\\\${A}\\"z"\t`, expected: [] },
+    { source: `x="\\\\\\\${A}\\x"`, expected: [] },
+    { source: `["\\\\\${A}\\.b"]`, expected: ["A"] },
     { source: `x=\${a\\#b?}`, expected: ["a\\#b"] },
   ]) {
     const root = parser.parse(source).rootNode;
@@ -146,6 +362,39 @@ test("reference escaping counts decoded backslashes in each quote context", () =
       expected,
       source,
     );
+  }
+});
+
+test("a section dot has the same boundary in text and inside a variable reference", () => {
+  const parser = createParser();
+  for (const { quote, end = quote, prefix, suffix = "", split } of [
+    { quote: "", prefix: "\\\\\\\\", split: false },
+    { quote: "", prefix: "\\u005c", split: true },
+    { quote: "'", prefix: "\\u005c", split: true },
+    { quote: `'"`, end: `"'`, prefix: "\\u005c", split: false },
+    { quote: `'"`, end: `"'`, prefix: "\\u005c", suffix: "\\x", split: true },
+    { quote: '"', prefix: "\\u005c\\u005C", split: false },
+    { quote: '"', prefix: "\\\\u005c", split: true },
+    { quote: '"', prefix: "\\u005c\\t", split: true },
+    { quote: '"', prefix: "\\\\", suffix: "\\x", split: false },
+    { quote: '"', prefix: "\\u005c", suffix: "\\x", split: true },
+  ]) {
+    const name = `a${prefix}.b`;
+    for (const part of [name, `\${${name}?}`]) {
+      const source = `[${quote}${part}${suffix}${end}]`;
+      const root = parser.parse(source).rootNode;
+      assert.equal(root.hasError, false, source);
+      const dot = root.descendantForIndex(source.indexOf("."));
+      const text = part === name ? "section_text" : "variable_name_text";
+      assert.equal(dot.type, split ? "." : text, source);
+      assert.deepEqual(
+        root.descendantsOfType("variable_name").map((node) => node.text),
+        part !== name && !split ? [name] : [],
+        source,
+      );
+      if (!split)
+        assert.equal(dot.text, part === name ? `.b${suffix}` : ".b", source);
+    }
   }
 });
 
@@ -214,4 +463,74 @@ test("malformed UTF-8 in a section preserves its header and subsequent settings"
   assert.match(result, /1:0 +- 1:4 +key_text/);
   assert.match(result, /2:0 +- 2:3 +.*section_header/);
   assert.match(result, /3:4 +- 3:5 +value_text/);
+});
+
+test("only complete references keep decoding failures inside scopes and variable names", () => {
+  const source = [
+    `@\${\ud800}:registry=v`,
+    `//host:\${A:\udc00 B}:tag=v`,
+    `@\${A\ud800:tag=v`,
+    `x="\\\\\${A\ud800?}"`,
+    `["\${a\ud800\ud800\\u0041}"]`,
+  ].join("\n");
+  const root = createParser().parse(source).rootNode;
+  assert.equal(root.hasError, false);
+  assert.deepEqual(
+    root
+      .descendantsOfType("variable_reference")
+      .map((node) => [node.parent?.type, node.childForFieldName("name")?.text]),
+    [
+      ["package_scope", "\ud800"],
+      ["registry_scope", "A:\udc00 B"],
+      ["section_name", "a\ud800\ud800\\u0041"],
+    ],
+  );
+  assert.deepEqual(
+    root
+      .descendantsOfType("syntax_issue")
+      .map((issue) => [issue.parent?.type, issue.text]),
+    [
+      ["variable_name", "\ud800"],
+      ["variable_name", "\udc00"],
+      ["key", "\ud800"],
+      ["quoted_value", "\ud800"],
+      ["variable_name", "\ud800\ud800"],
+    ],
+  );
+});
+
+test("isolated surrogates stay with the innermost owner while split pairs remain source", () => {
+  const parser = createParser();
+  const source = `\ud800😀=�\udc00\n#😀\ud800\ud800x\n[a\udc00b]\n@a\ud800:key="\ud800😀"\nx=\${a\ud800b} \${😀}`;
+  for (const bufferSize of [2, 3, 64]) {
+    const root = parser.parse(source, null, { bufferSize }).rootNode;
+    assert.equal(root.hasError, false);
+    assert.deepEqual(
+      root.descendantsOfType("syntax_issue").map((issue) => {
+        const outcome = issue.firstNamedChild;
+        const reason = outcome?.firstNamedChild;
+        return [
+          issue.parent?.type,
+          outcome?.type,
+          reason?.type,
+          reason?.startIndex,
+          reason?.endIndex,
+        ];
+      }),
+      [
+        ["key", "invalid_syntax", "invalid_encoding", 0, 1],
+        ["bare_value", "invalid_syntax", "invalid_encoding", 5, 6],
+        ["comment", "invalid_syntax", "invalid_encoding", 10, 12],
+        ["section_name", "invalid_syntax", "invalid_encoding", 16, 17],
+        ["key", "invalid_syntax", "invalid_encoding", 22, 23],
+        ["quoted_value", "invalid_syntax", "invalid_encoding", 29, 30],
+        ["variable_name", "invalid_syntax", "invalid_encoding", 39, 40],
+      ],
+    );
+    assert.deepEqual(root.descendantsOfType("package_scope"), []);
+    assert.deepEqual(
+      root.descendantsOfType("variable_name").map((node) => node.text),
+      ["a\ud800b", "😀"],
+    );
+  }
 });

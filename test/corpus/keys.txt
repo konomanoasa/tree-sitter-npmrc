@@ -8,17 +8,139 @@ Package and path-qualified registry keys keep their scopes
 (document
   (pair
     key: (key
-      scope: (package_scope)
+      scope: (package_scope
+        (scope_text))
       (key_text))
     value: (bare_value
       (value_text)))
   (pair
     key: (key
-      scope: (registry_scope)
+      scope: (registry_scope
+        (scope_text))
       (key_text))
     value: (bare_value
       (variable_reference
-        name: (variable_name)))))
+        name: (variable_name
+          (variable_name_text))))))
+
+==================
+Only colons outside references delimit a scope
+:cst
+==================
+@${A:B?}:registry=v
+//${A}:443/a\;b/:x${B:C}=v
+---
+
+0:0  - 1:26   document
+0:0  - 0:19     pair
+0:0  - 0:17       key: key
+0:0  - 0:8          scope: package_scope
+0:0  - 0:1            scope_text `@`
+0:1  - 0:8            variable_reference
+0:1  - 0:2              "$"
+0:2  - 0:3              "{"
+0:3  - 0:6              name: variable_name
+0:3  - 0:6                variable_name_text `A:B`
+0:6  - 0:7              "?"
+0:7  - 0:8              "}"
+0:8  - 0:9          ":"
+0:9  - 0:17         key_text `registry`
+0:17 - 0:18       "="
+0:18 - 0:19       value: bare_value
+0:18 - 0:19         value_text `v`
+1:0  - 1:26     pair
+1:0  - 1:24       key: key
+1:0  - 1:16         scope: registry_scope
+1:0  - 1:2            scope_text `//`
+1:2  - 1:6            variable_reference
+1:2  - 1:3              "$"
+1:3  - 1:4              "{"
+1:4  - 1:5              name: variable_name
+1:4  - 1:5                variable_name_text `A`
+1:5  - 1:6              "}"
+1:6  - 1:12           scope_text `:443/a`
+1:12 - 1:14           escape `\\;`
+1:14 - 1:16           scope_text `b/`
+1:16 - 1:17         ":"
+1:17 - 1:18         key_text `x`
+1:18 - 1:24         variable_reference
+1:18 - 1:19           "$"
+1:19 - 1:20           "{"
+1:20 - 1:23           name: variable_name
+1:20 - 1:23             variable_name_text `B:C`
+1:23 - 1:24           "}"
+1:24 - 1:25       "="
+1:25 - 1:26       value: bare_value
+1:25 - 1:26         value_text `v`
+
+==================
+Only escaped comment markers can precede a scope delimiter
+==================
+@a\#b:c=v
+@a#b:c=v
+//a\\;b:c=v
+---
+
+(document
+  (pair
+    key: (key
+      scope: (package_scope
+        (scope_text)
+        (escape)
+        (scope_text))
+      (key_text))
+    value: (bare_value
+      (value_text)))
+  (pair
+    key: (key
+      (key_text))
+    (comment
+      (comment_marker)
+      (comment_text))
+    value: (bare_value
+      (value_text)))
+  (pair
+    key: (key
+      (key_text)
+      (escape))
+    (comment
+      (comment_marker)
+      (comment_text))
+    value: (bare_value
+      (value_text))))
+
+==================
+Scope boundaries ignore blanks and colons only in complete references
+==================
+@${A B}:x
+@${A B:x
+//${A:B}
+//${A:B
+---
+
+(document
+  (pair
+    key: (key
+      scope: (package_scope
+        (scope_text)
+        (variable_reference
+          name: (variable_name
+            (variable_name_text))))
+      (key_text)))
+  (pair
+    key: (key
+      (key_text)))
+  (pair
+    key: (key
+      (key_text)
+      (variable_reference
+        name: (variable_name
+          (variable_name_text)))))
+  (pair
+    key: (key
+      scope: (registry_scope
+        (scope_text))
+      (key_text))))
 
 ==================
 Blanks inside a scoped name remain inside the name leaf
@@ -30,7 +152,8 @@ Blanks inside a scoped name remain inside the name leaf
 0:0 - 0:8   document
 0:0 - 0:8     pair
 0:0 - 0:5       key: key
-0:0 - 0:2         scope: package_scope `@t`
+0:0 - 0:2         scope: package_scope
+0:0 - 0:2           scope_text `@t`
 0:2 - 0:3         ":"
 0:3 - 0:5         key_text ` a`
 0:6 - 0:7       "="
@@ -55,7 +178,8 @@ The first colon delimits a package scope only when it follows a name
 0:6 - 0:7         value_text `x`
 1:0 - 1:9     pair
 1:0 - 1:7       key: key
-1:0 - 1:2         scope: package_scope `@t`
+1:0 - 1:2         scope: package_scope
+1:0 - 1:2           scope_text `@t`
 1:2 - 1:3         ":"
 1:3 - 1:7         key_text `:key`
 1:7 - 1:8       "="
@@ -72,10 +196,12 @@ A scope followed by an empty name is still a key
 (document
   (pair
     key: (key
-      scope: (registry_scope)))
+      scope: (registry_scope
+        (scope_text))))
   (pair
     key: (key
-      scope: (package_scope))
+      scope: (package_scope
+        (scope_text)))
     value: (bare_value
       (value_text))))
 
@@ -89,13 +215,15 @@ Brackets directly after a scope mark an array of the scoped key
 (document
   (pair
     key: (key
-      scope: (package_scope)
+      scope: (package_scope
+        (scope_text))
       (array_marker))
     value: (bare_value
       (value_text)))
   (pair
     key: (key
-      scope: (registry_scope)
+      scope: (registry_scope
+        (scope_text))
       (array_marker))
     value: (bare_value
       (value_text))))
@@ -119,6 +247,59 @@ k []=y
     key: (key
       (key_text)
       (array_marker))
+    value: (bare_value
+      (value_text)))
+  (pair
+    key: (key
+      (key_text)
+      (array_marker))
+    value: (bare_value
+      (value_text)))
+  (pair
+    key: (key
+      (key_text))
+    value: (bare_value
+      (value_text))))
+
+==================
+Brackets in a double-quoted key mark an array only if the quotes decode as JSON
+==================
+"k\n[]"=x
+"k\x[]"=y
+"k"[]"=z
+---
+
+(document
+  (pair
+    key: (key
+      (key_text)
+      (escape)
+      (array_marker))
+    value: (bare_value
+      (value_text)))
+  (pair
+    key: (key
+      (key_text))
+    value: (bare_value
+      (value_text)))
+  (pair
+    key: (key
+      (key_text))
+    value: (bare_value
+      (value_text))))
+
+==================
+Array markers follow the last nonempty name after removing applicable quotes
+==================
+'"a\x[]"'=v
+'"a"[]'=v
+'"[]"'=v
+---
+
+(document
+  (pair
+    key: (key
+      (key_text))
     value: (bare_value
       (value_text)))
   (pair

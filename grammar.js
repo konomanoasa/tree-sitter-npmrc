@@ -1,42 +1,92 @@
-const reasons = ["missing_key_name", "invalid_encoding"];
+const reasons = {
+  missing_key_name: "missing_key_name",
+  invalid_encoding: "invalid_encoding",
+  invalid_line_separator: "invalid_line_separator",
+  padding_separator: "invalid_line_separator",
+};
 
-function issue($, reason) {
-  return field("issue", alias($[`_${reason}_issue`], $.syntax_issue));
+function issue($, token) {
+  return field("issue", alias($[`_${token}_issue`], $.syntax_issue));
 }
 
-function comment($, text) {
-  return seq(
-    $.comment_marker,
-    repeat(choice(text, issue($, "invalid_encoding"))),
-  );
+function contentIssues($, role) {
+  const issues = [issue($, "invalid_encoding")];
+  if (role === "value") issues.push(issue($, "invalid_line_separator"));
+  return issues;
+}
+
+function comment($, role) {
+  const text =
+    role === "line"
+      ? $.comment_text
+      : alias($[`_${role}_comment_text`], $.comment_text);
+  return seq($.comment_marker, repeat(choice(text, ...contentIssues($, role))));
 }
 
 const parts = ["key", "section", "value"];
-const quotes = ["bare", "single", "double"];
-const chunks = parts.flatMap((part) =>
-  quotes.map((quote) => `_${quote}_${part}`),
+const quotes = { single: "'", double: '"', raw_double: '"' };
+const modes = ["bare", ...Object.keys(quotes)];
+const nameModes = parts.flatMap((role) =>
+  ["bare", "single", "double"].map((quote) => ({
+    role,
+    mode: `${quote}_${role}`,
+  })),
 );
+const chunks = [
+  ...parts.flatMap((part) => modes.map((mode) => `_${mode}_${part}`)),
+  "_package_scope",
+  "_registry_scope",
+  ...nameModes.map(({ mode }) => `_${mode}_name`),
+];
+
+function reference($, role, quote = "bare") {
+  const mode = quote === "raw_double" ? "double" : quote;
+  return alias($[`${mode}_${role}_reference`], $.variable_reference);
+}
+
+function scope($, head, text) {
+  return seq(
+    alias(head, $.scope_text),
+    repeat(choice(alias(text, $.scope_text), reference($, "key"), $.escape)),
+  );
+}
 
 function body($, role, quote = "bare") {
   const text = $[`_${quote}_${role}_text`];
   const content = repeat1(
     choice(
       alias(text, $[`${role}_text`]),
-      ...(quote === "double" ? [alias(token.immediate('\\"'), $.escape)] : []),
-      $.variable_reference,
+      ...(quotes[quote] === '"'
+        ? [alias(token.immediate('\\"'), $.escape)]
+        : []),
+      reference($, role, quote),
       $.escape,
       $.unicode_escape,
-      issue($, "invalid_encoding"),
+      ...contentIssues($, role),
       ...(role === "section" ? ["."] : []),
     ),
   );
-  return role === "key" ? seq(content, optional($.array_marker)) : content;
+  return role === "key" && quote !== "raw_double"
+    ? seq(content, optional($.array_marker))
+    : content;
 }
 
 function quoted($, role) {
   return choice(
-    seq(alias($._single_quote, "'"), optional(body($, role, "single")), "'"),
-    seq(alias($._double_quote, '"'), optional(body($, role, "double")), '"'),
+    seq(
+      alias($._single_json_quote, "'"),
+      '"',
+      optional(body($, role, "double")),
+      '"',
+      "'",
+    ),
+    ...Object.entries(quotes).map(([quote, delimiter]) =>
+      seq(
+        alias($[`_${quote}_quote`], delimiter),
+        optional(body($, role, quote)),
+        delimiter,
+      ),
+    ),
   );
 }
 
@@ -47,21 +97,21 @@ export default grammar({
     $._indent,
     $._end_of_file,
     $._section_start,
-    $._single_quote,
-    $._double_quote,
-    $.package_scope,
-    $.registry_scope,
+    ...Object.keys(quotes).map((quote) => $[`_${quote}_quote`]),
+    $._single_json_quote,
+    $._package_start,
+    $._registry_start,
+    $._registry_delimiter,
     $.array_marker,
     ...chunks.map((chunk) => $[chunk]),
-    $.variable_name,
     $.escape,
     $.escape_prefix,
     $.comment_text,
+    $._value_comment_text,
     $._key_comment_text,
     $._section_comment_text,
     $._padding,
-    $._invalid_encoding,
-    $._missing_key_name,
+    ...Object.keys(reasons).map((token) => $[`_${token}`]),
     $._error_sentinel,
   ],
   rules: {
@@ -95,10 +145,10 @@ export default grammar({
       ),
     section_name: ($) => choice(body($, "section"), quoted($, "section")),
 
-    comment: ($) => comment($, $.comment_text),
-    _key_comment: ($) => comment($, alias($._key_comment_text, $.comment_text)),
-    _section_comment: ($) =>
-      comment($, alias($._section_comment_text, $.comment_text)),
+    comment: ($) => comment($, "line"),
+    value_comment: ($) => comment($, "value"),
+    _key_comment: ($) => comment($, "key"),
+    _section_comment: ($) => comment($, "section"),
     comment_marker: () => /[#;]/,
 
     pair: ($) =>
@@ -113,39 +163,75 @@ export default grammar({
     _assignment: ($) =>
       seq(
         "=",
-        optional(field("value", choice($.bare_value, $.quoted_value))),
-        optional($.comment),
+        repeat(issue($, "padding_separator")),
+        optional(
+          seq(
+            field("value", choice($.bare_value, $.quoted_value)),
+            repeat(issue($, "padding_separator")),
+          ),
+        ),
+        optional(alias($.value_comment, $.comment)),
       ),
     key: ($) =>
       choice(
         $._key_body,
         seq(
-          field("scope", choice($.package_scope, $.registry_scope)),
-          ":",
+          choice(
+            seq(field("scope", $.package_scope), ":"),
+            seq(
+              field("scope", $.registry_scope),
+              alias($._registry_delimiter, ":"),
+            ),
+          ),
           optional(choice($._key_body, $.array_marker)),
         ),
         quoted($, "key"),
       ),
     _key_body: ($) => body($, "key"),
+    package_scope: ($) => scope($, $._package_head, $._package_scope_text),
+    registry_scope: ($) => scope($, $._registry_head, $._registry_scope_text),
+    _package_head: ($) =>
+      prec.right(seq($._package_start, optional($._package_scope_text))),
+    _registry_head: ($) =>
+      prec.right(seq($._registry_start, optional($._registry_scope_text))),
     bare_value: ($) => body($, "value"),
     quoted_value: ($) => quoted($, "value"),
     unicode_escape: ($) => seq($.escape_prefix, $.escape_digits),
     escape_digits: () => token.immediate(/[0-9a-fA-F]{4}/),
-    variable_reference: ($) =>
-      seq(
-        "$",
-        token.immediate("{"),
-        field("name", $.variable_name),
-        optional("?"),
-        "}",
-      ),
     ...Object.fromEntries(
-      reasons.flatMap((reason) => [
+      nameModes.flatMap(({ mode, role }) => [
         [
-          `_${reason}_issue`,
-          ($) => alias($[`_${reason}_outcome`], $.invalid_syntax),
+          `${mode}_reference`,
+          ($) =>
+            seq(
+              "$",
+              token.immediate("{"),
+              field("name", alias($[`${mode}_variable_name`], $.variable_name)),
+              optional("?"),
+              "}",
+            ),
         ],
-        [`_${reason}_outcome`, ($) => alias($[`_${reason}`], $[reason])],
+        [
+          `${mode}_variable_name`,
+          ($) =>
+            repeat1(
+              choice(
+                alias($[`_${mode}_name_text`], $.variable_name_text),
+                $.escape,
+                $.unicode_escape,
+                ...contentIssues($, role),
+              ),
+            ),
+        ],
+      ]),
+    ),
+    ...Object.fromEntries(
+      Object.entries(reasons).flatMap(([token, reason]) => [
+        [
+          `_${token}_issue`,
+          ($) => alias($[`_${token}_outcome`], $.invalid_syntax),
+        ],
+        [`_${token}_outcome`, ($) => alias($[`_${token}`], $[reason])],
       ]),
     ),
   },

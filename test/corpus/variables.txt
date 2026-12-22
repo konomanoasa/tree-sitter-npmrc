@@ -11,15 +11,66 @@ node-options="${NODE_OPTIONS?} --use-system-ca"
       (key_text))
     value: (bare_value
       (variable_reference
-        name: (variable_name))
+        name: (variable_name
+          (variable_name_text)))
       (value_text)))
   (pair
     key: (key
       (key_text))
     value: (quoted_value
       (variable_reference
-        name: (variable_name))
+        name: (variable_name
+          (variable_name_text)))
       (value_text))))
+
+==================
+The name field spans text and the original Unicode escape
+:cst
+==================
+x="${a\u0041}"
+---
+
+0:0  - 0:14   document
+0:0  - 0:14     pair
+0:0  - 0:1        key: key
+0:0  - 0:1          key_text `x`
+0:1  - 0:2        "="
+0:2  - 0:14       value: quoted_value
+0:2  - 0:3          "\""
+0:3  - 0:13         variable_reference
+0:3  - 0:4            "$"
+0:4  - 0:5            "{"
+0:5  - 0:12           name: variable_name
+0:5  - 0:6              variable_name_text `a`
+0:6  - 0:12             unicode_escape
+0:6  - 0:8                escape_prefix `\\u`
+0:8  - 0:12               escape_digits `0041`
+0:12 - 0:13           "}"
+0:13 - 0:14         "\""
+
+==================
+An invalid JSON escape exposes an earlier reference without removing the quotes
+:cst
+==================
+x="\\${A}\x"
+---
+
+0:0  - 0:12   document
+0:0  - 0:12     pair
+0:0  - 0:1        key: key
+0:0  - 0:1          key_text `x`
+0:1  - 0:2        "="
+0:2  - 0:12       value: quoted_value
+0:2  - 0:3          "\""
+0:3  - 0:5          escape `\\\\`
+0:5  - 0:9          variable_reference
+0:5  - 0:6            "$"
+0:6  - 0:7            "{"
+0:7  - 0:8            name: variable_name
+0:7  - 0:8              variable_name_text `A`
+0:8  - 0:9            "}"
+0:9  - 0:11         value_text `\\x`
+0:11 - 0:12         "\""
 
 ==================
 Incomplete and empty references remain literal through the next valid reference
@@ -36,7 +87,8 @@ next=ok
     value: (bare_value
       (value_text)
       (variable_reference
-        name: (variable_name))))
+        name: (variable_name
+          (variable_name_text)))))
   (pair
     key: (key
       (key_text))
@@ -61,15 +113,90 @@ Keys and section names keep references and quoted markers
       name: (section_name
         (section_text)
         (variable_reference
-          name: (variable_name))))
+          name: (variable_name
+            (variable_name_text)))))
     (pair
       key: (key
         (key_text)
         (variable_reference
-          name: (variable_name)))
+          name: (variable_name
+            (variable_name_text))))
       value: (quoted_value
         (variable_reference
-          name: (variable_name))))))
+          name: (variable_name
+            (variable_name_text)))))))
+
+==================
+A decoded dot can end a section reference without adding a delimiter to the source
+==================
+["${a\u002eb}"]
+["${a\u005c\u002eb}"]
+---
+
+(document
+  (section
+    header: (section_header
+      name: (section_name
+        (section_text)
+        (unicode_escape
+          (escape_prefix)
+          (escape_digits))
+        (section_text))))
+  (section
+    header: (section_header
+      name: (section_name
+        (variable_reference
+          name: (variable_name
+            (variable_name_text)
+            (unicode_escape
+              (escape_prefix)
+              (escape_digits))
+            (unicode_escape
+              (escape_prefix)
+              (escape_digits))
+            (variable_name_text)))))))
+
+==================
+A decoded reference symbol keeps the candidate literal without adding a delimiter to the source
+==================
+x="${A\u0024b}${B}"
+x="${A\u007db}"
+x="${A\u003F}\x"
+---
+
+(document
+  (pair
+    key: (key
+      (key_text))
+    value: (quoted_value
+      (value_text)
+      (unicode_escape
+        (escape_prefix)
+        (escape_digits))
+      (value_text)
+      (variable_reference
+        name: (variable_name
+          (variable_name_text)))))
+  (pair
+    key: (key
+      (key_text))
+    value: (quoted_value
+      (value_text)
+      (unicode_escape
+        (escape_prefix)
+        (escape_digits))
+      (value_text)))
+  (pair
+    key: (key
+      (key_text))
+    value: (quoted_value
+      (variable_reference
+        name: (variable_name
+          (variable_name_text)
+          (unicode_escape
+            (escape_prefix)
+            (escape_digits))))
+      (value_text))))
 
 ==================
 Section references end at unescaped hierarchy separators
@@ -89,9 +216,15 @@ Section references end at unescaped hierarchy separators
     header: (section_header
       name: (section_name
         (variable_reference
-          name: (variable_name)))))
+          name: (variable_name
+            (variable_name_text)
+            (escape)
+            (variable_name_text))))))
   (section
     header: (section_header
       name: (section_name
         (variable_reference
-          name: (variable_name))))))
+          name: (variable_name
+            (variable_name_text)
+            (escape)
+            (variable_name_text)))))))

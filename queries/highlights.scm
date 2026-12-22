@@ -5,12 +5,13 @@
 
 (key_text) @property
 
-[
-  (package_scope)
-  (section_text)
-] @module
+(section_text) @module
 
-(registry_scope) @string.special.url
+(package_scope
+  (scope_text) @module)
+
+(registry_scope
+  (scope_text) @string.special.url)
 
 [
   (array_marker)
@@ -26,7 +27,7 @@
   (escape_digits)
 ] @string.escape
 
-(variable_name) @variable
+(variable_name_text) @variable
 
 [
   ":"

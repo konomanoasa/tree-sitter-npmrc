@@ -17,6 +17,31 @@ tag=next # note
 0:10 - 0:15         comment_text ` note`
 
 ==================
+Consecutive U+2028 and U+2029 after a value mark only the second assignment
+:cst
+==================
+tag=old
+tag=new  
+---
+
+0:0  - 1:13   document
+0:0  - 0:7      pair
+0:0  - 0:3        key: key
+0:0  - 0:3          key_text `tag`
+0:3  - 0:4        "="
+0:4  - 0:7        value: bare_value
+0:4  - 0:7          value_text `old`
+1:0  - 1:13     pair
+1:0  - 1:3        key: key
+1:0  - 1:3          key_text `tag`
+1:3  - 1:4        "="
+1:4  - 1:7        value: bare_value
+1:4  - 1:7          value_text `new`
+1:7  - 1:13       issue: syntax_issue
+1:7  - 1:13         invalid_syntax
+1:7  - 1:13           invalid_line_separator `  `
+
+==================
 Escaped markers stay in the value and paired backslashes leave the marker active
 ==================
 tag=a=b\#c\;d;note
@@ -79,6 +104,32 @@ tag="a\"b\\c\t\u0042#x"
         (escape_prefix)
         (escape_digits))
       (value_text))))
+
+==================
+JSON strings inside single quotes retain both delimiters and expose the array marker and escape
+:cst
+==================
+'"a[]"'='"a\nb"'
+---
+
+0:0  - 0:16   document
+0:0  - 0:16     pair
+0:0  - 0:7        key: key
+0:0  - 0:1          "'"
+0:1  - 0:2          "\""
+0:2  - 0:3          key_text `a`
+0:3  - 0:5          array_marker `[]`
+0:5  - 0:6          "\""
+0:6  - 0:7          "'"
+0:7  - 0:8        "="
+0:8  - 0:16       value: quoted_value
+0:8  - 0:9          "'"
+0:9  - 0:10         "\""
+0:10 - 0:11         value_text `a`
+0:11 - 0:13         escape `\\n`
+0:13 - 0:14         value_text `b`
+0:14 - 0:15         "\""
+0:15 - 0:16         "'"
 
 ==================
 Empty bare and quoted values keep the equals sign

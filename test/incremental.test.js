@@ -20,6 +20,56 @@ function snapshot(node) {
 
 const histories = [
   {
+    name: "move a separator between a key and a value by adding and removing the assignment",
+    source: `x\${a\u2028b}\nnext=ok`,
+    edits: [
+      {
+        startIndex: 1,
+        deleteCount: 0,
+        insert: "=",
+        separators: ["variable_name"],
+      },
+      { startIndex: 1, deleteCount: 1, insert: "", separators: [] },
+      { startIndex: 1, deleteCount: 0, insert: "=#", separators: ["comment"] },
+      { startIndex: 0, deleteCount: 2, insert: "", separators: [] },
+    ],
+  },
+  {
+    name: "trimming and restoring a bare value reassigns each separator in mixed whitespace",
+    source: "x=a \u2028 \u2029 b\nnext=ok",
+    edits: [
+      {
+        startIndex: 8,
+        deleteCount: 1,
+        insert: "",
+        separators: ["pair", "pair"],
+      },
+      {
+        startIndex: 8,
+        deleteCount: 0,
+        insert: "b",
+        separators: ["bare_value", "bare_value"],
+      },
+      { startIndex: 5, deleteCount: 1, insert: "", separators: ["bare_value"] },
+      { startIndex: 4, deleteCount: 2, insert: " ", separators: [] },
+    ],
+  },
+  {
+    name: "reattach a separator to the value when a comment marker after it becomes text",
+    source: "x=a\u2028 #c",
+    edits: [
+      { startIndex: 0, deleteCount: 1, insert: "y", separators: ["pair"] },
+      { startIndex: 6, deleteCount: 1, insert: "d", separators: ["pair"] },
+      {
+        startIndex: 5,
+        deleteCount: 1,
+        insert: "b",
+        separators: ["bare_value"],
+      },
+      { startIndex: 5, deleteCount: 1, insert: "#", separators: ["pair"] },
+    ],
+  },
+  {
     name: "move settings across a section boundary without disturbing the next section",
     source: "[a]\nx=1\ny=2\n[b]\nz=3",
     edits: [
@@ -69,6 +119,42 @@ const histories = [
     ],
   },
   {
+    name: "editing an escape reclassifies section dots inside and outside a reference",
+    source: `["a\\u005c.b.\${a\\u005c.b}\\n"]\nnext=ok`,
+    edits: [
+      {
+        startIndex: 25,
+        deleteCount: 1,
+        insert: "x",
+        dots: [9, 11, 21],
+        variables: [],
+      },
+      {
+        startIndex: 25,
+        deleteCount: 1,
+        insert: "n",
+        dots: [11],
+        variables: ["a\\u005c.b"],
+      },
+      { startIndex: 8, deleteCount: 1, insert: "d", dots: [9, 11] },
+      {
+        startIndex: 20,
+        deleteCount: 1,
+        insert: "d",
+        dots: [9, 11, 21],
+        variables: [],
+      },
+      { startIndex: 8, deleteCount: 1, insert: "C", dots: [11, 21] },
+      {
+        startIndex: 20,
+        deleteCount: 1,
+        insert: "c",
+        dots: [11],
+        variables: ["a\\u005c.b"],
+      },
+    ],
+  },
+  {
     name: "change decoded backslashes before a reference through unicode and quote escapes",
     source: `x="\\u005c\${V}"`,
     edits: [
@@ -77,6 +163,50 @@ const histories = [
       { startIndex: 10, deleteCount: 1, insert: "c" },
       { startIndex: 5, deleteCount: 0, insert: '\\"' },
       { startIndex: 5, deleteCount: 2, insert: "" },
+    ],
+  },
+  {
+    name: "split and rejoin variable name text as Unicode escapes and outer quotes change",
+    source: `x="\${a\\u0041b?}"`,
+    edits: [
+      { startIndex: 11, deleteCount: 1, insert: "x" },
+      { startIndex: 11, deleteCount: 1, insert: "1" },
+      { startIndex: 10, deleteCount: 2, insert: "24", variables: [] },
+      {
+        startIndex: 10,
+        deleteCount: 2,
+        insert: "41",
+        variables: ["a\\u0041b"],
+      },
+      { startIndex: 15, deleteCount: 1, insert: "'" },
+      { startIndex: 2, deleteCount: 1, insert: "'" },
+      { startIndex: 15, deleteCount: 1, insert: '"' },
+      { startIndex: 2, deleteCount: 1, insert: '"' },
+    ],
+  },
+  {
+    name: "breaking and restoring a final JSON escape reclassifies only references in the same quoted field",
+    source: `["\\\\\${S}\\n"]\n"\\\\\${K}\\n"="\\\\\${V}\\n"`,
+    edits: [
+      { startIndex: 32, deleteCount: 1, insert: "x", variables: ["V"] },
+      { startIndex: 21, deleteCount: 1, insert: "x", variables: ["K", "V"] },
+      { startIndex: 32, deleteCount: 1, insert: "n", variables: ["K"] },
+      { startIndex: 9, deleteCount: 1, insert: "x", variables: ["S", "K"] },
+      { startIndex: 21, deleteCount: 1, insert: "n", variables: ["S"] },
+      { startIndex: 9, deleteCount: 1, insert: "n", variables: [] },
+    ],
+  },
+  {
+    name: "editing the end of a single-quoted JSON string changes earlier reference escaping",
+    source: `x='"\\u005c\${A}\\n"'\nnext=ok`,
+    edits: [
+      { startIndex: 15, deleteCount: 1, insert: "x", variables: ["A"] },
+      { startIndex: 15, deleteCount: 1, insert: "n", variables: [] },
+      { startIndex: 17, deleteCount: 0, insert: " ", variables: [] },
+      { startIndex: 17, deleteCount: 1, insert: "z", variables: ["A"] },
+      { startIndex: 17, deleteCount: 1, insert: "", variables: [] },
+      { startIndex: 17, deleteCount: 1, insert: "", variables: ["A"] },
+      { startIndex: 17, deleteCount: 0, insert: "'", variables: [] },
     ],
   },
   {
@@ -132,6 +262,52 @@ const histories = [
     ],
   },
   {
+    name: "reclassify a colon as a package delimiter when a reference breaks",
+    source: `@\${A:B}:registry=v`,
+    edits: [
+      { startIndex: 6, deleteCount: 1, insert: "", scope: `@\${A` },
+      { startIndex: 6, deleteCount: 0, insert: "}", scope: `@\${A:B}` },
+      { startIndex: 7, deleteCount: 1, insert: "", scope: undefined },
+      { startIndex: 1, deleteCount: 0, insert: "\\\\", scope: `@\\\\\${A` },
+      { startIndex: 1, deleteCount: 0, insert: "\\", scope: undefined },
+      { startIndex: 1, deleteCount: 3, insert: "", scope: undefined },
+      { startIndex: 7, deleteCount: 0, insert: ":", scope: `@\${A:B}` },
+    ],
+  },
+  {
+    name: "move the registry delimiter when an escape or reference changes",
+    source: `//h:443/a\\#b/:x\${A:B}=v`,
+    edits: [
+      { startIndex: 9, deleteCount: 1, insert: "", scope: "//h" },
+      { startIndex: 9, deleteCount: 0, insert: "\\", scope: "//h:443/a\\#b/" },
+      {
+        startIndex: 20,
+        deleteCount: 1,
+        insert: "",
+        scope: `//h:443/a\\#b/:x\${A`,
+      },
+      { startIndex: 20, deleteCount: 0, insert: "}", scope: "//h:443/a\\#b/" },
+    ],
+  },
+  {
+    name: "move the registry delimiter into a broken reference after editing the text before an escape",
+    source: `//\\;:\${:}`,
+    edits: [
+      { startIndex: 2, deleteCount: 0, insert: "a", scope: "//a\\;" },
+      { startIndex: 7, deleteCount: 1, insert: "x", scope: "//a\\;:$x" },
+      { startIndex: 7, deleteCount: 1, insert: "{", scope: "//a\\;" },
+    ],
+  },
+  {
+    name: "extend a registry scope to a colon exposed by a second edit",
+    source: "//h:a bc=v",
+    edits: [
+      { startIndex: 7, deleteCount: 1, insert: ":", scope: "//h" },
+      { startIndex: 5, deleteCount: 1, insert: "c", scope: "//h:acb" },
+      { startIndex: 5, deleteCount: 1, insert: " ", scope: "//h" },
+    ],
+  },
+  {
     name: "extend and remove a registry scope beyond its first colon",
     source: "//host:443=value",
     edits: [
@@ -183,6 +359,35 @@ for (const { name, source, edits } of histories) {
       input = next;
       const fresh = parser.parse(next);
       assert.equal(fresh.rootNode.hasError, false, next);
+      if ("separators" in edit) {
+        assert.deepEqual(
+          tree.rootNode
+            .descendantsOfType("syntax_issue")
+            .map((node) => node.parent?.type),
+          edit.separators,
+          next,
+        );
+      }
+      if ("dots" in edit) {
+        assert.deepEqual(
+          tree.rootNode.descendantsOfType(".").map((node) => node.startIndex),
+          edit.dots,
+          next,
+        );
+      }
+      if ("variables" in edit) {
+        assert.deepEqual(
+          tree.rootNode
+            .descendantsOfType("variable_name")
+            .map((node) => node.text),
+          edit.variables,
+          next,
+        );
+      }
+      if ("scope" in edit) {
+        const key = tree.rootNode.firstNamedChild?.childForFieldName("key");
+        assert.equal(key?.childForFieldName("scope")?.text, edit.scope, next);
+      }
       if ("sections" in edit) {
         assert.deepEqual(
           tree.rootNode.descendantsOfType("section").map((node) => node.text),
@@ -216,12 +421,45 @@ for (const { name, source, edits } of histories) {
   });
 }
 
+test("closing a reference keeps the invalid UTF-8 byte in its name until repaired", () => {
+  const source = Buffer.from(`x=\${A\xff?}`, "latin1");
+  const open = source.subarray(0, 7);
+  const incomplete = parseUtf8(open);
+  assert.doesNotMatch(incomplete, /variable_reference/);
+  assert.match(incomplete, /0:5 +- 0:6 +invalid_encoding/);
+
+  const closed = parseUtf8(source);
+  assert.match(closed, /0:2 +- 0:8 +variable_reference/);
+  assert.match(closed, /0:4 +- 0:6 +name: variable_name\b/);
+  assert.match(closed, /0:4 +- 0:5 +variable_name_text/);
+  assert.match(closed, /0:5 +- 0:6 +issue: syntax_issue/);
+  assert.match(closed, /0:5 +- 0:6 +invalid_encoding/);
+  assert.match(closed, /0:6 +- 0:7 +"\?"/);
+  assert.equal(parseUtf8(open, "7 0 }"), closed);
+  assert.equal(parseUtf8(source, "7 1 "), incomplete);
+
+  const repaired = parseUtf8(Buffer.from(`x=\${A\uFFFD?}`));
+  assert.doesNotMatch(repaired, /syntax_issue/);
+  assert.match(repaired, /0:4 +- 0:8 +variable_name_text/);
+  assert.equal(parseUtf8(source, "5 1 \uFFFD"), repaired);
+});
+
 test("replacing a UTF-8 continuation byte extends the preceding invalid range", () => {
   const initial = Buffer.from([0x78, 0x3d, 0xff, 0xc3, 0xa9, 0x79]);
   const edited = Buffer.from([0x78, 0x3d, 0xff, 0xc3, 0x78, 0x79]);
   const fresh = parseUtf8(edited);
   assert.match(fresh, /0:2 +- 0:4 +invalid_encoding/);
   assert.equal(parseUtf8(initial, "4 1 x"), fresh);
+});
+
+test("editing a UTF-8 separator rejoins the surrounding comment text", () => {
+  const initial = Buffer.concat([
+    Buffer.from("x=#a\u2028"),
+    Buffer.from([0x81, 0x62]),
+  ]);
+  const fresh = parseUtf8(Buffer.from("x=#a\u2001b"));
+  assert.match(fresh, /0:3 +- 0:8 +comment_text/);
+  assert.equal(parseUtf8(initial, "6 1 "), fresh);
 });
 
 test("deleting bytes that change whether a character is blank reclassifies headers, scopes and quotes", () => {

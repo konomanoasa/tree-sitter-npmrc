@@ -104,6 +104,10 @@
           "named": true
         },
         {
+          "type": "invalid_line_separator",
+          "named": true
+        },
+        {
           "type": "missing_key_name",
           "named": true
         }
@@ -172,11 +176,34 @@
     "fields": {}
   },
   {
+    "type": "package_scope",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "escape",
+          "named": true
+        },
+        {
+          "type": "scope_text",
+          "named": true
+        },
+        {
+          "type": "variable_reference",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
     "type": "pair",
     "named": true,
     "fields": {
       "issue": {
-        "multiple": false,
+        "multiple": true,
         "required": false,
         "types": [
           {
@@ -258,6 +285,34 @@
         }
       ]
     }
+  },
+  {
+    "type": "registry_scope",
+    "named": true,
+    "fields": {},
+    "children": {
+      "multiple": true,
+      "required": true,
+      "types": [
+        {
+          "type": "escape",
+          "named": true
+        },
+        {
+          "type": "scope_text",
+          "named": true
+        },
+        {
+          "type": "variable_reference",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "scope_text",
+    "named": true,
+    "fields": {}
   },
   {
     "type": "section",
@@ -398,6 +453,45 @@
     "fields": {}
   },
   {
+    "type": "variable_name",
+    "named": true,
+    "fields": {
+      "issue": {
+        "multiple": true,
+        "required": false,
+        "types": [
+          {
+            "type": "syntax_issue",
+            "named": true
+          }
+        ]
+      }
+    },
+    "children": {
+      "multiple": true,
+      "required": false,
+      "types": [
+        {
+          "type": "escape",
+          "named": true
+        },
+        {
+          "type": "unicode_escape",
+          "named": true
+        },
+        {
+          "type": "variable_name_text",
+          "named": true
+        }
+      ]
+    }
+  },
+  {
+    "type": "variable_name_text",
+    "named": true,
+    "fields": {}
+  },
+  {
     "type": "variable_reference",
     "named": true,
     "fields": {
@@ -478,19 +572,11 @@
     "named": true
   },
   {
+    "type": "invalid_line_separator",
+    "named": true
+  },
+  {
     "type": "missing_key_name",
-    "named": true
-  },
-  {
-    "type": "package_scope",
-    "named": true
-  },
-  {
-    "type": "registry_scope",
-    "named": true
-  },
-  {
-    "type": "variable_name",
     "named": true
   },
   {
