@@ -1,6 +1,6 @@
 {
   "name": "@konomanoasa/tree-sitter-npmrc",
-  "version": "0.3.1",
+  "version": "0.4.0",
   "description": "Tree-sitter grammar for npmrc.",
   "license": "MIT",
   "repository": "git+https://github.com/konomanoasa/tree-sitter-npmrc.git",
