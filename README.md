@@ -25,7 +25,7 @@ npm test
 ## Specifications
 
 - [npm CLI 12.2.3 configuration files](https://github.com/npm/cli/blob/v12.2.3/docs/lib/content/configuring-npm/npmrc.md)
-- [RFC 8259 strings](https://www.rfc-editor.org/rfc/rfc8259.html#section-7)
+- [RFC 8259 JSON grammar](https://www.rfc-editor.org/rfc/rfc8259.html#section-2)
 
 ## License
 

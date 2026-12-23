@@ -42,15 +42,11 @@ static void settle(TSLexer *lexer) {
 }
 
 static enum Token invalid_run(TSLexer *lexer) {
-  for (;;) {
+  do {
     lexer->mark_end(lexer);
-    const int32_t c = lexer->lookahead;
-    if (c >= 0 && (c < 0xd800 || c > 0xdfff)) {
-      settle(lexer);
-      break;
-    }
-    if (advance(lexer) >= 0) break;
-  }
+  } while (
+    (lexer->lookahead < 0 || lexer->lookahead >= 0x80) && advance(lexer) < 0
+  );
   return INVALID_ENCODING;
 }
 
@@ -59,7 +55,7 @@ static bool line_end(const TSLexer *lexer) {
   return c == '\r' || c == '\n' || (c == '\0' && lexer->eof(lexer));
 }
 
-enum Part { KEY, SECTION, VALUE };
+enum Part { LINE, KEY, SECTION, VALUE };
 
 enum State { NORMAL, ODD_BACKSLASH, LITERAL_DOT, INNER_BLANKS, OUTER_BLANKS };
 
@@ -106,14 +102,18 @@ static bool boundary(const TSLexer *lexer, enum Part part) {
     (part == SECTION && lexer->lookahead == ']');
 }
 
+static bool closing_delimiter(TSLexer *lexer, enum Part part) {
+  advance(lexer);
+  skip_blanks(lexer);
+  return boundary(lexer, part);
+}
+
 static enum Token start_section(TSLexer *lexer) {
   advance(lexer);
   lexer->mark_end(lexer);
   while (!boundary(lexer, SECTION)) advance(lexer);
   if (lexer->lookahead == ']') {
-    advance(lexer);
-    skip_blanks(lexer);
-    if (line_end(lexer)) return SECTION_START;
+    if (closing_delimiter(lexer, LINE)) return SECTION_START;
     settle(lexer);
   }
   return BARE_KEY;
@@ -123,10 +123,10 @@ static bool name_character(int32_t c) {
   return c != '$' && c != '{' && c != '}' && c != '?';
 }
 
-static bool reference_start(TSLexer *lexer, enum Part part) {
+static bool reference_start(TSLexer *lexer) {
   if (lexer->lookahead != '{') return false;
   advance(lexer);
-  return !boundary(lexer, part) && name_character(lexer->lookahead);
+  return name_character(lexer->lookahead);
 }
 
 static bool json_simple_escape(int32_t c) {
@@ -203,7 +203,7 @@ static bool scope_colon_ahead(TSLexer *lexer) {
         return c == ':';
       c = advance(lexer);
     }
-    in_variable = c == '$' ? !odd && reference_start(lexer, KEY)
+    in_variable = c == '$' ? !odd && reference_start(lexer)
                            : in_variable && name_character(c);
     if (c == '\\' && simple_escape(lexer->lookahead, KEY, 0)) {
       odd = lexer->lookahead == '\\' && !odd;
@@ -237,31 +237,33 @@ static int unicode_escape(TSLexer *lexer) {
   return unicode_unit(lexer);
 }
 
+static enum Token text_run(TSLexer *lexer, struct Mode mode, bool name) {
+  bool consumed = false;
+  do {
+    if (advance(lexer) < 0) return consumed ? mode.token : invalid_run(lexer);
+    lexer->mark_end(lexer);
+    consumed = true;
+  } while (
+    !boundary(lexer, mode.part) &&
+    !(mode.part == VALUE && line_separator(lexer->lookahead)) &&
+    !(name && (lexer->lookahead == '\\' || !name_character(lexer->lookahead)))
+  );
+  settle(lexer);
+  return mode.token;
+}
+
 static enum Token name_chunk(TSLexer *lexer, struct Mode mode) {
   if (!name_character(lexer->lookahead)) return no_token;
-  if (lexer->lookahead == '\\') {
+  if (lexer->lookahead != '\\') return text_run(lexer, mode, true);
+  advance(lexer);
+  if (simple_escape(lexer->lookahead, mode.part, mode.quote)) {
     advance(lexer);
-    if (simple_escape(lexer->lookahead, mode.part, mode.quote)) {
-      advance(lexer);
-      return ESCAPE;
-    }
-    if (
-      mode.quote == '"' && lexer->lookahead == 'u' && unicode_escape(lexer) >= 0
-    )
-      return ESCAPE_PREFIX;
-  } else {
-    bool consumed = false;
-    do {
-      if (advance(lexer) < 0) return consumed ? mode.token : invalid_run(lexer);
-      lexer->mark_end(lexer);
-      consumed = true;
-    } while (
-      !line_end(lexer) &&
-      name_character(lexer->lookahead) &&
-      !(mode.part == VALUE && line_separator(lexer->lookahead)) &&
-      lexer->lookahead != '\\'
-    );
+    return ESCAPE;
   }
+  if (
+    mode.quote == '"' && lexer->lookahead == 'u' && unicode_escape(lexer) >= 0
+  )
+    return ESCAPE_PREFIX;
   return mode.token;
 }
 
@@ -269,52 +271,155 @@ static void skip_json_blanks(TSLexer *lexer) {
   while (lexer->lookahead == ' ' || lexer->lookahead == '\t') advance(lexer);
 }
 
+static bool take(TSLexer *lexer, int32_t c) {
+  if (lexer->lookahead != c) return false;
+  advance(lexer);
+  return true;
+}
+
+// An unfinished JSON string can consume the outer quote.
+static bool json_string_body(TSLexer *lexer, enum Part part, int32_t *last) {
+  while (!boundary(lexer, part)) {
+    const int32_t c = advance(lexer);
+    if (!blank(c)) *last = c;
+    if (c == '"') return true;
+    if (c >= 0 && c < 0x20) return false;
+    if (c == '\\') {
+      if (take(lexer, 'u')) {
+        if (unicode_unit(lexer) < 0) return false;
+      } else {
+        if (!json_simple_escape(lexer->lookahead)) return false;
+        *last = advance(lexer);
+      }
+    }
+  }
+  return false;
+}
+
+static bool json_digits(TSLexer *lexer) {
+  bool found = false;
+  while (lexer->lookahead >= '0' && lexer->lookahead <= '9') {
+    advance(lexer);
+    found = true;
+  }
+  return found;
+}
+
+static bool json_number(TSLexer *lexer) {
+  take(lexer, '-');
+  if (!take(lexer, '0') && !json_digits(lexer)) return false;
+  if (take(lexer, '.') && !json_digits(lexer)) return false;
+  if (take(lexer, 'e') || take(lexer, 'E')) {
+    if (!take(lexer, '+')) take(lexer, '-');
+    return json_digits(lexer);
+  }
+  return true;
+}
+
+static bool json_literal(TSLexer *lexer, const char *word) {
+  while (*word) {
+    if (!take(lexer, *word++)) return false;
+  }
+  return true;
+}
+
+static bool json_scalar(TSLexer *lexer, int32_t *last) {
+  switch (lexer->lookahead) {
+    case '"':
+      advance(lexer);
+      return json_string_body(lexer, VALUE, last);
+    case 't':
+      return json_literal(lexer, "true");
+    case 'f':
+      return json_literal(lexer, "false");
+    case 'n':
+      return json_literal(lexer, "null");
+    default:
+      return json_number(lexer);
+  }
+}
+
+static bool json_container(TSLexer *lexer, int32_t *last) {
+  char *closers = NULL;
+  size_t depth = 0, capacity = 0;
+  bool complete = false;
+  for (;;) {
+    if (depth && closers[depth - 1] == '}') {
+      if (!take(lexer, '"') || !json_string_body(lexer, VALUE, last)) break;
+      skip_json_blanks(lexer);
+      if (!take(lexer, ':')) break;
+      skip_json_blanks(lexer);
+    }
+    if (lexer->lookahead == '[' || lexer->lookahead == '{') {
+      if (depth == capacity) {
+        if (capacity > SIZE_MAX / 2) break;
+        capacity = capacity ? capacity * 2 : 16;
+        char *next = ts_realloc(closers, capacity);
+        if (!next) break;
+        closers = next;
+      }
+      const char close = advance(lexer) == '[' ? ']' : '}';
+      closers[depth++] = close;
+      skip_json_blanks(lexer);
+      if (lexer->lookahead != close) continue;
+    } else if (!json_scalar(lexer, last)) {
+      break;
+    }
+    skip_json_blanks(lexer);
+    while (depth && take(lexer, closers[depth - 1])) {
+      depth--;
+      skip_json_blanks(lexer);
+    }
+    if (!depth) {
+      complete = true;
+      break;
+    }
+    if (!take(lexer, ',')) break;
+    skip_json_blanks(lexer);
+  }
+  ts_free(closers);
+  return complete;
+}
+
 static enum Token start_quote(TSLexer *lexer, enum Part part, enum Token text) {
   const int32_t first = advance(lexer);
   lexer->mark_end(lexer);
-  const bool single = first == '\'';
-  if (single) skip_json_blanks(lexer);
-  bool json = !single || lexer->lookahead == '"';
-  if (single && json) advance(lexer);
   int32_t last = 0;
-  bool escaped = false;
+  if (first == '"') {
+    if (json_string_body(lexer, part, &last)) {
+      skip_blanks(lexer);
+      if (boundary(lexer, part)) return DOUBLE_QUOTE;
+    }
+  } else {
+    skip_json_blanks(lexer);
+    enum Token token = no_token;
+    if (take(lexer, '"')) {
+      if (json_string_body(lexer, part, &last)) token = SINGLE_JSON_QUOTE;
+    } else if (
+      part == VALUE &&
+      (lexer->lookahead == '[' || lexer->lookahead == '{') &&
+      json_container(lexer, &last)
+    ) {
+      token = JSON_CONTAINER_QUOTE;
+    }
+    if (token != no_token) {
+      skip_json_blanks(lexer);
+      if (lexer->lookahead == '\'' && closing_delimiter(lexer, part))
+        return token;
+    }
+  }
   while (!boundary(lexer, part)) {
     const int32_t c = advance(lexer);
     if (!blank(c)) last = c;
-    if (!json) continue;
-    if (escaped) {
-      json = c == 'u' ? unicode_unit(lexer) >= 0 : json_simple_escape(c);
-      escaped = false;
-    } else if (c == '"') {
-      json = false;
-      if (single) {
-        skip_json_blanks(lexer);
-        if (lexer->lookahead != '\'') continue;
-        last = advance(lexer);
-      }
-      skip_blanks(lexer);
-      if (boundary(lexer, part))
-        return single ? SINGLE_JSON_QUOTE : DOUBLE_QUOTE;
-    } else if (c == '\\') {
-      escaped = true;
-    } else if (c >= 0 && c < 0x20) {
-      json = false;
-    }
   }
   if (last != first) return text;
-  return single ? SINGLE_QUOTE : RAW_DOUBLE_QUOTE;
-}
-
-static bool finish_quote(TSLexer *lexer, enum Part part) {
-  advance(lexer);
-  skip_blanks(lexer);
-  return boundary(lexer, part);
+  return first == '\'' ? SINGLE_QUOTE : RAW_DOUBLE_QUOTE;
 }
 
 static bool key_end(TSLexer *lexer, struct Mode mode) {
   if (mode.quote)
     return lexer->lookahead == mode.quote &&
-      (decodes_json(mode.token) || finish_quote(lexer, KEY));
+      (decodes_json(mode.token) || closing_delimiter(lexer, KEY));
   skip_blanks(lexer);
   return boundary(lexer, KEY) || marker(lexer->lookahead);
 }
@@ -344,7 +449,7 @@ static enum Token backslash(
   if (mode.quote == '\'' && next == '\\') {
     lexer->mark_end(lexer);
     advance(lexer);
-    if (mode.part != SECTION || lexer->lookahead != '.') lexer->mark_end(lexer);
+    if (lexer->lookahead != '.') lexer->mark_end(lexer);
     return mode.token;
   }
   if (mode.quote == '"' && next == 'u') {
@@ -357,14 +462,13 @@ static enum Token backslash(
   if (next == '$' && previous != ODD_BACKSLASH) {
     advance(lexer);
     lexer->mark_end(lexer);
-    return reference_start(lexer, mode.part) && reference_end(lexer, mode)
-      ? ESCAPE
-      : mode.token;
+    return reference_start(lexer) && reference_end(lexer, mode) ? ESCAPE
+                                                                : mode.token;
   }
   if (simple_escape(next, mode.part, mode.quote)) {
     if (next == '"') {
       lexer->mark_end(lexer);
-      if (finish_quote(lexer, mode.part)) return mode.token;
+      if (closing_delimiter(lexer, mode.part)) return mode.token;
       settle(lexer);
       return no_token;
     }
@@ -388,7 +492,9 @@ static enum Token content(
   const enum Part part = mode.part;
   const int32_t quote = mode.quote;
   bool consumed = false;
-  while (!boundary(lexer, part) && lexer->lookahead != -1) {
+  for (;;) {
+    lexer->mark_end(lexer);
+    if (boundary(lexer, part)) break;
     const int32_t c = lexer->lookahead;
     if (!quote && marker(c)) break;
     if (part == SECTION && c == '.' && previous != LITERAL_DOT) break;
@@ -403,46 +509,46 @@ static enum Token content(
       settle(lexer);
       return token;
     } else if (!quote && blank(c)) {
-      lexer->mark_end(lexer);
       do {
         advance(lexer);
-        if (part == VALUE && line_separator(lexer->lookahead)) {
-          settle(lexer);
-          return consumed ? token : no_token;
-        }
-      } while (blank(lexer->lookahead));
-      if (boundary(lexer, part) || marker(lexer->lookahead)) {
+      } while (
+        blank(lexer->lookahead) &&
+        !(part == VALUE && line_separator(lexer->lookahead))
+      );
+      if (
+        blank(lexer->lookahead) ||
+        boundary(lexer, part) ||
+        marker(lexer->lookahead)
+      ) {
         if (consumed) return token;
         lexer->mark_end(lexer);
         return PADDING;
       }
     } else if (part == KEY && c == '[' && (consumed || array)) {
-      lexer->mark_end(lexer);
       advance(lexer);
       if (lexer->lookahead == ']') {
         advance(lexer);
         if (!consumed) lexer->mark_end(lexer);
         if (key_end(lexer, mode)) return consumed ? token : ARRAY_MARKER;
       }
-    } else if (c == '$' && previous != ODD_BACKSLASH) {
-      if (consumed) lexer->mark_end(lexer);
+    } else if (
+      token != JSON_CONTAINER && c == '$' && previous != ODD_BACKSLASH
+    ) {
       advance(lexer);
       if (!consumed) lexer->mark_end(lexer);
-      if (reference_start(lexer, part)) {
+      if (reference_start(lexer)) {
         if (consumed) return token;
         return reference_end(lexer, mode) ? no_token : token;
       }
-    } else if (c == '\\') {
+    } else if (token != JSON_CONTAINER && c == '\\') {
       if (consumed) break;
       return backslash(lexer, mode, previous, state);
-    } else {
-      if (c >= 0xd800 && c <= 0xdfff) lexer->mark_end(lexer);
-      if (advance(lexer) < 0) return consumed ? token : invalid_run(lexer);
+    } else if (advance(lexer) < 0) {
+      return consumed ? token : invalid_run(lexer);
     }
     previous = NORMAL;
     consumed = true;
   }
-  lexer->mark_end(lexer);
   return consumed ? token : no_token;
 }
 
@@ -452,12 +558,7 @@ static enum Token scan_token(
   enum State previous,
   enum State *state
 ) {
-  if (valid[INVALID_ENCODING] && lexer->lookahead == -1) {
-    advance(lexer);
-    return invalid_run(lexer);
-  }
-  if (line_end(lexer))
-    return lexer->eof(lexer) && valid[END_OF_FILE] ? END_OF_FILE : no_token;
+  if (line_end(lexer)) return lexer->eof(lexer) ? END_OF_FILE : no_token;
 
   if (valid[PADDING_SEPARATOR] && blank(lexer->lookahead))
     return value_blanks(lexer, valid, previous, state);
@@ -484,32 +585,16 @@ static enum Token scan_token(
   for (size_t i = 0; i < sizeof(names) / sizeof(names[0]); i++) {
     if (valid[names[i].token]) return name_chunk(lexer, names[i]);
   }
-  static const struct {
-    enum Token token;
-    enum Part part;
-  } comments[] = {
-    {COMMENT_TEXT, VALUE},
-    {VALUE_COMMENT_TEXT, VALUE},
-    {SECTION_COMMENT_TEXT, SECTION},
-    {KEY_COMMENT_TEXT, KEY},
+  static const struct Mode comments[] = {
+    {COMMENT_TEXT, LINE, 0},
+    {VALUE_COMMENT_TEXT, VALUE, 0},
+    {SECTION_COMMENT_TEXT, SECTION, 0},
+    {KEY_COMMENT_TEXT, KEY, 0},
   };
   for (size_t i = 0; i < sizeof(comments) / sizeof(comments[0]); i++) {
     if (!valid[comments[i].token]) continue;
     if (boundary(lexer, comments[i].part)) return no_token;
-    bool consumed = false;
-    do {
-      if (advance(lexer) < 0)
-        return consumed ? comments[i].token : invalid_run(lexer);
-      lexer->mark_end(lexer);
-      consumed = true;
-    } while (
-      !boundary(lexer, comments[i].part) &&
-      lexer->lookahead != -1 &&
-      !(comments[i].token == VALUE_COMMENT_TEXT &&
-        line_separator(lexer->lookahead))
-    );
-    settle(lexer);
-    return comments[i].token;
+    return text_run(lexer, comments[i], false);
   }
   const int32_t first = lexer->lookahead;
   if (valid[INDENT] && first == '=') return MISSING_KEY_NAME;
@@ -535,12 +620,13 @@ static enum Token scan_token(
     {RAW_DOUBLE_SECTION, SECTION, '"'},
     {BARE_VALUE, VALUE, 0},
     {SINGLE_VALUE, VALUE, '\''},
+    {JSON_CONTAINER, VALUE, '\''},
     {DOUBLE_VALUE, VALUE, '"'},
     {RAW_DOUBLE_VALUE, VALUE, '"'},
   };
   for (size_t i = 0; i < sizeof(modes) / sizeof(modes[0]); i++) {
     if (!valid[modes[i].token]) continue;
-    if (valid[SINGLE_QUOTE] || valid[DOUBLE_QUOTE]) {
+    if (valid[SINGLE_QUOTE]) {
       if (blank(first)) break;
       if (first == '"' || first == '\'')
         return start_quote(lexer, modes[i].part, modes[i].token);

@@ -29,11 +29,13 @@ const modes = ["bare", ...Object.keys(quotes)];
 const nameModes = parts.flatMap((role) =>
   ["bare", "single", "double"].map((quote) => ({
     role,
+    quote,
     mode: `${quote}_${role}`,
   })),
 );
 const chunks = [
   ...parts.flatMap((part) => modes.map((mode) => `_${mode}_${part}`)),
+  "_json_container",
   "_package_scope",
   "_registry_scope",
   ...nameModes.map(({ mode }) => `_${mode}_name`),
@@ -57,11 +59,10 @@ function body($, role, quote = "bare") {
     choice(
       alias(text, $[`${role}_text`]),
       ...(quotes[quote] === '"'
-        ? [alias(token.immediate('\\"'), $.escape)]
+        ? [alias(token.immediate('\\"'), $.escape), $.unicode_escape]
         : []),
       reference($, role, quote),
       $.escape,
-      $.unicode_escape,
       ...contentIssues($, role),
       ...(role === "section" ? ["."] : []),
     ),
@@ -99,6 +100,7 @@ export default grammar({
     $._section_start,
     ...Object.keys(quotes).map((quote) => $[`_${quote}_quote`]),
     $._single_json_quote,
+    $._json_container_quote,
     $._package_start,
     $._registry_start,
     $._registry_delimiter,
@@ -140,22 +142,22 @@ export default grammar({
       seq(
         alias($._section_start, "["),
         optional(field("name", $.section_name)),
-        optional(alias($._section_comment, $.comment)),
+        optional(alias($.section_comment, $.comment)),
         "]",
       ),
     section_name: ($) => choice(body($, "section"), quoted($, "section")),
 
     comment: ($) => comment($, "line"),
     value_comment: ($) => comment($, "value"),
-    _key_comment: ($) => comment($, "key"),
-    _section_comment: ($) => comment($, "section"),
+    key_comment: ($) => comment($, "key"),
+    section_comment: ($) => comment($, "section"),
     comment_marker: () => /[#;]/,
 
     pair: ($) =>
       choice(
         seq(
           field("key", $.key),
-          optional(alias($._key_comment, $.comment)),
+          optional(alias($.key_comment, $.comment)),
           optional($._assignment),
         ),
         seq(issue($, "missing_key_name"), $._assignment),
@@ -195,11 +197,24 @@ export default grammar({
     _registry_head: ($) =>
       prec.right(seq($._registry_start, optional($._registry_scope_text))),
     bare_value: ($) => body($, "value"),
-    quoted_value: ($) => quoted($, "value"),
+    quoted_value: ($) =>
+      choice(
+        quoted($, "value"),
+        seq(
+          alias($._json_container_quote, "'"),
+          repeat1(
+            choice(
+              alias($._json_container_text, $.value_text),
+              ...contentIssues($, "value"),
+            ),
+          ),
+          "'",
+        ),
+      ),
     unicode_escape: ($) => seq($.escape_prefix, $.escape_digits),
     escape_digits: () => token.immediate(/[0-9a-fA-F]{4}/),
     ...Object.fromEntries(
-      nameModes.flatMap(({ mode, role }) => [
+      nameModes.flatMap(({ mode, role, quote }) => [
         [
           `${mode}_reference`,
           ($) =>
@@ -218,7 +233,7 @@ export default grammar({
               choice(
                 alias($[`_${mode}_name_text`], $.variable_name_text),
                 $.escape,
-                $.unicode_escape,
+                ...(quote === "double" ? [$.unicode_escape] : []),
                 ...contentIssues($, role),
               ),
             ),

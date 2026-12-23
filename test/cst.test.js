@@ -114,6 +114,11 @@ test("only literal separators after an assignment mark the affected setting", ()
         owner: "variable_name",
         value: `'\${a${separator}b}'`,
       },
+      {
+        line: `x='["\${a${separator}b}"]'`,
+        owner: "quoted_value",
+        value: `'["\${a${separator}b}"]'`,
+      },
       { line: `x=v ; a${separator}b`, owner: "comment", value: "v" },
     ]) {
       const root = parser.parse(`${line}\r\nnext=ok`).rootNode;
@@ -326,6 +331,67 @@ test("single quotes expose a complete JSON string with optional spaces and tabs"
   }
 });
 
+test("single-quoted numbers and complete JSON containers keep their original value text", () => {
+  const parser = createParser();
+  for (const inner of [
+    "123",
+    ` \t{"\${A?}": [true, false, null, -0.25E+3, {}, [], ["\${B}"]]} \t`,
+    `["it's \\"#;\\"\\n\\u0041", {"name":"\${A}"}, 1e400]`,
+  ]) {
+    const root = parser.parse(`x='${inner}'`).rootNode;
+    assert.equal(root.hasError, false, inner);
+    const value = root.firstNamedChild?.childForFieldName("value");
+    assert.equal(value?.type, "quoted_value", inner);
+    assert.deepEqual(
+      value?.namedChildren.map((node) => [node.type, node.text]),
+      [["value_text", inner]],
+      inner,
+    );
+  }
+});
+
+test("invalid UTF-8 inside a JSON array stays on the quoted value", () => {
+  const result = parseUtf8(Buffer.from(`x='["\${A\xff?}"]'`, "latin1"));
+  assert.doesNotMatch(result, /variable_reference/);
+  assert.match(result, /0:3 +- 0:8 +value_text/);
+  assert.match(result, /0:8 +- 0:9 +invalid_encoding/);
+  assert.match(result, /0:9 +- 0:13 +value_text/);
+});
+
+test("JSON strings and malformed containers inside single quotes still allow references", () => {
+  const parser = createParser();
+  for (const inner of [
+    `"\${A}"`,
+    `[\${A}]`,
+    `["\${A}",]`,
+    `["\${A}" true]`,
+    `["\${A}", 01]`,
+    `["\${A}", 1.]`,
+    `["\${A}", -1e+]`,
+    `["\${A}", True]`,
+    `["\${A}", "\\u123"]`,
+    `["\${A}\t"]`,
+    `["\${A}"]\u00a0`,
+    `["\${A}`,
+    `{"\${A}": [1,2}}`,
+    `{"\${A}" null}`,
+    `{key:"\${A}"}`,
+    `{"k":"\${A}"}x`,
+  ]) {
+    const root = parser.parse(`x='${inner}'\nnext=ok`).rootNode;
+    assert.equal(root.hasError, false, inner);
+    assert.deepEqual(root.descendantsOfType("syntax_issue"), [], inner);
+    const value = root.firstNamedChild?.childForFieldName("value");
+    assert.equal(value?.type, "quoted_value", inner);
+    assert.deepEqual(
+      value?.descendantsOfType("variable_name").map((node) => node.text),
+      ["A"],
+      inner,
+    );
+    assert.equal(root.lastNamedChild?.text, "next=ok", inner);
+  }
+});
+
 test("reference escaping uses decoded backslashes only when the context permits decoding", () => {
   const parser = createParser();
   for (const { source, expected } of [
@@ -532,5 +598,21 @@ test("isolated surrogates stay with the innermost owner while split pairs remain
       root.descendantsOfType("variable_name").map((node) => node.text),
       ["a\ud800b", "😀"],
     );
+  }
+});
+
+test("field lookup returns an owner's own issue instead of one in its comment", () => {
+  const parser = createParser();
+  for (const { source, owner, expected } of [
+    { source: "a#\ud800=v", owner: "pair", expected: undefined },
+    { source: "a#\ud800=\u2028v", owner: "pair", expected: "\u2028" },
+    { source: "[a#\ud800]", owner: "section_header", expected: undefined },
+  ]) {
+    const root = parser.parse(source).rootNode;
+    const label = JSON.stringify(source);
+    const [node] = root.descendantsOfType(owner);
+    assert.equal(node.childForFieldName("issue")?.text, expected, label);
+    const [comment] = node.descendantsOfType("comment");
+    assert.equal(comment.childForFieldName("issue")?.text, "\ud800", label);
   }
 });

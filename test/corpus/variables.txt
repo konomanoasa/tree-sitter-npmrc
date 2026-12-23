@@ -24,6 +24,32 @@ node-options="${NODE_OPTIONS?} --use-system-ca"
       (value_text))))
 
 ==================
+Single-quoted JSON arrays suppress references in values but not in keys
+:cst
+==================
+'["${K}"]'='["${A}"]'
+---
+
+0:0  - 0:21   document
+0:0  - 0:21     pair
+0:0  - 0:10       key: key
+0:0  - 0:1          "'"
+0:1  - 0:3          key_text `[\"`
+0:3  - 0:7          variable_reference
+0:3  - 0:4            "$"
+0:4  - 0:5            "{"
+0:5  - 0:6            name: variable_name
+0:5  - 0:6              variable_name_text `K`
+0:6  - 0:7            "}"
+0:7  - 0:9          key_text `\"]`
+0:9  - 0:10         "'"
+0:10 - 0:11       "="
+0:11 - 0:21       value: quoted_value
+0:11 - 0:12         "'"
+0:12 - 0:20         value_text `[\"${A}\"]`
+0:20 - 0:21         "'"
+
+==================
 The name field spans text and the original Unicode escape
 :cst
 ==================
@@ -77,6 +103,7 @@ Incomplete and empty references remain literal through the next valid reference
 ==================
 x=${?}${}${A?rest${B}
 y="${A
+z=\$A}
 next=ok
 ---
 
@@ -89,6 +116,11 @@ next=ok
       (variable_reference
         name: (variable_name
           (variable_name_text)))))
+  (pair
+    key: (key
+      (key_text))
+    value: (bare_value
+      (value_text)))
   (pair
     key: (key
       (key_text))

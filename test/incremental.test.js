@@ -210,6 +210,18 @@ const histories = [
     ],
   },
   {
+    name: "breaking and repairing a nested JSON value toggles earlier references only on its line",
+    source: `x='["\${A}",{"k":true}]'\nnext=\${B}`,
+    edits: [
+      { startIndex: 20, deleteCount: 0, insert: ",", variables: ["A", "B"] },
+      { startIndex: 20, deleteCount: 1, insert: "", variables: ["B"] },
+      { startIndex: 21, deleteCount: 1, insert: "}", variables: ["A", "B"] },
+      { startIndex: 21, deleteCount: 1, insert: "]", variables: ["B"] },
+      { startIndex: 22, deleteCount: 1, insert: "", variables: ["A", "B"] },
+      { startIndex: 22, deleteCount: 0, insert: "'", variables: ["B"] },
+    ],
+  },
+  {
     name: "switch between a quoted marker and a comment at a line boundary",
     source: "tag='a#b'\r\nnext=1",
     edits: [
@@ -452,14 +464,31 @@ test("replacing a UTF-8 continuation byte extends the preceding invalid range", 
   assert.equal(parseUtf8(initial, "4 1 x"), fresh);
 });
 
-test("editing a UTF-8 separator rejoins the surrounding comment text", () => {
-  const initial = Buffer.concat([
-    Buffer.from("x=#a\u2028"),
-    Buffer.from([0x81, 0x62]),
-  ]);
-  const fresh = parseUtf8(Buffer.from("x=#a\u2001b"));
-  assert.match(fresh, /0:3 +- 0:8 +comment_text/);
-  assert.equal(parseUtf8(initial, "6 1 "), fresh);
+test("editing a UTF-8 separator rejoins the surrounding comment text and separators", () => {
+  for (const { initial, offset, edited, expected } of [
+    {
+      initial: [Buffer.from("x=#a\u2028"), Buffer.from([0x81, 0x62])],
+      offset: 6,
+      edited: "x=#a\u2001b",
+      expected: /0:3 +- 0:8 +comment_text/,
+    },
+    {
+      initial: [Buffer.from("x=\u2028\u2001"), Buffer.from([0xa9])],
+      offset: 7,
+      edited: "x=\u2028\u2029",
+      expected: /0:2 +- 0:8 +invalid_line_separator/,
+    },
+    {
+      initial: [Buffer.from(`x="\u2028\u2001`), Buffer.from([0xa9, 0x22])],
+      offset: 8,
+      edited: `x="\u2028\u2029"`,
+      expected: /0:3 +- 0:9 +invalid_line_separator/,
+    },
+  ]) {
+    const fresh = parseUtf8(Buffer.from(edited));
+    assert.match(fresh, expected);
+    assert.equal(parseUtf8(Buffer.concat(initial), `${offset} 1 `), fresh);
+  }
 });
 
 test("deleting bytes that change whether a character is blank reclassifies headers, scopes and quotes", () => {
@@ -478,11 +507,19 @@ test("deleting bytes that change whether a character is blank reclassifies heade
     },
     {
       initial: Buffer.from([
-        0x78, 0x3d, 0x22, 0x61, 0x5c, 0x22, 0xc2, 0xa9, 0x22, 0xc2, 0xa0,
+        0x78, 0x3d, 0x22, 0x22, 0x61, 0x5c, 0x22, 0xc2, 0xa9, 0x22, 0xc2, 0xa0,
       ]),
-      offset: 7,
+      offset: 8,
       count: 3,
-      expected: /0:3 +- 0:5 +value_text `a\\\\`/,
+      expected: /0:3 +- 0:6 +value_text `\\"a\\\\`/,
+    },
+    {
+      initial: Buffer.from([
+        0x78, 0x3d, 0x27, 0x61, 0x27, 0xc2, 0xa9, 0x27, 0xc2, 0xa0,
+      ]),
+      offset: 6,
+      count: 3,
+      expected: /0:3 +- 0:4 +value_text `a`/,
     },
   ]) {
     const edited = Buffer.concat([

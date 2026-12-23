@@ -1,6 +1,7 @@
 #include "../src/tree_sitter/parser.h"
 #include <assert.h>
 #include <stddef.h>
+#include <stdlib.h>
 
 typedef struct {
   TSLexer lexer;
@@ -35,7 +36,24 @@ static MockLexer source(const wchar_t *input) {
     .input = input};
 }
 
-// Keep scanner.c out of clangd's preamble.
+static size_t allocation_budget = SIZE_MAX;
+static void *live_buffer;
+
+static void *mock_realloc(void *buffer, size_t size) {
+  if (!allocation_budget) return NULL;
+  allocation_budget--;
+  void *next = realloc(buffer, size);
+  if (next) live_buffer = next;
+  return next;
+}
+
+static void mock_free(void *buffer) {
+  if (buffer == live_buffer) live_buffer = NULL;
+  free(buffer);
+}
+
+#define ts_realloc mock_realloc
+#define ts_free mock_free
 #include "../src/scanner.c"
 
 static void
@@ -140,7 +158,30 @@ static void mixed_value_blanks_share_lookahead_across_scans(void) {
   check_state_round_trip(&state, NORMAL);
 }
 
+static void json_lookahead_releases_its_stack_even_if_growth_fails(void) {
+  const wchar_t input[] = L"'[[[[[[[[[[[[[[[[{\"k\":\"${A}\"}]]]]]]]]]]]]]]]]'";
+  const bool valid[TOKEN_COUNT] = {
+    [BARE_VALUE] = true,
+    [SINGLE_QUOTE] = true,
+    [JSON_CONTAINER_QUOTE] = true,
+  };
+  enum State state = NORMAL;
+  for (size_t budget = 0; budget <= 2; budget++) {
+    allocation_budget = budget;
+    MockLexer mock = source(input);
+    assert(tree_sitter_npmrc_external_scanner_scan(&state, &mock.lexer, valid));
+    assert(
+      mock.lexer.result_symbol ==
+      (budget < 2 ? SINGLE_QUOTE : JSON_CONTAINER_QUOTE)
+    );
+    assert(mock.end == 1 && mock.offset == sizeof(input) / sizeof(*input) - 1);
+    assert(!live_buffer && state == NORMAL);
+  }
+  allocation_budget = SIZE_MAX;
+}
+
 int main(void) {
+  json_lookahead_releases_its_stack_even_if_growth_fails();
   only_the_first_section_dot_is_literal_after_restoring_state();
   mixed_value_blanks_share_lookahead_across_scans();
   decoded_backslash_parity_survives_serialization();

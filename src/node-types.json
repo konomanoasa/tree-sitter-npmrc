@@ -23,10 +23,6 @@
           "named": true
         },
         {
-          "type": "unicode_escape",
-          "named": true
-        },
-        {
           "type": "value_text",
           "named": true
         },
