@@ -2,6 +2,8 @@
 #ifndef TREE_SITTER_NPMRC_TOKENS_H
 #define TREE_SITTER_NPMRC_TOKENS_H
 
+#include "tree_sitter/parser.h"
+
 enum Token {
   INDENT,
   END_OF_FILE,
@@ -10,7 +12,7 @@ enum Token {
   DOUBLE_QUOTE,
   RAW_DOUBLE_QUOTE,
   SINGLE_JSON_QUOTE,
-  JSON_CONTAINER_QUOTE,
+  JSON_VALUE_QUOTE,
   PACKAGE_START,
   REGISTRY_START,
   REGISTRY_DELIMITER,
@@ -27,7 +29,7 @@ enum Token {
   SINGLE_VALUE,
   DOUBLE_VALUE,
   RAW_DOUBLE_VALUE,
-  JSON_CONTAINER,
+  JSON_VALUE,
   PACKAGE_SCOPE,
   REGISTRY_SCOPE,
   BARE_KEY_NAME,
@@ -52,6 +54,25 @@ enum Token {
   PADDING_SEPARATOR,
   ERROR_SENTINEL,
   TOKEN_COUNT,
+};
+
+/* Unicode 18.0.0. See LICENSE-UNICODE. */
+static const TSCharacterRange blanks[] = {
+  {0x9, 0x9},
+  {0xb, 0xc},
+  {0x20, 0x20},
+  {0xa0, 0xa0},
+  {0x1680, 0x1680},
+  {0x2000, 0x200a},
+  {0x2028, 0x2029},
+  {0x202f, 0x202f},
+  {0x205f, 0x205f},
+  {0x3000, 0x3000},
+  {0xfeff, 0xfeff},
+};
+
+static const TSCharacterRange line_separators[] = {
+  {0x2028, 0x2029},
 };
 
 #endif

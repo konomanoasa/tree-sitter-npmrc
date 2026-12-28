@@ -104,6 +104,7 @@ Incomplete and empty references remain literal through the next valid reference
 x=${?}${}${A?rest${B}
 y="${A
 z=\$A}
+w=${A#B}
 next=ok
 ---
 
@@ -130,13 +131,21 @@ next=ok
     key: (key
       (key_text))
     value: (bare_value
+      (value_text))
+    (comment
+      (comment_marker)
+      (comment_text)))
+  (pair
+    key: (key
+      (key_text))
+    value: (bare_value
       (value_text))))
 
 ==================
 Keys and section names keep references and quoted markers
 ==================
 ["a.${NAME}"]
-'x#${ID}'='${A B?}'
+'x#${ID}'='${A #B?}'
 ---
 
 (document

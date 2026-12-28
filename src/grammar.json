@@ -153,14 +153,14 @@
         }
       }
     },
-    "_json_container_text": {
+    "_json_value_text": {
       "type": "PREC_RIGHT",
       "value": 0,
       "content": {
         "type": "REPEAT1",
         "content": {
           "type": "SYMBOL",
-          "name": "_json_container"
+          "name": "_json_value"
         }
       }
     },
@@ -2317,7 +2317,7 @@
               "type": "ALIAS",
               "content": {
                 "type": "SYMBOL",
-                "name": "_json_container_quote"
+                "name": "_json_value_quote"
               },
               "named": false,
               "value": "'"
@@ -2331,7 +2331,7 @@
                     "type": "ALIAS",
                     "content": {
                       "type": "SYMBOL",
-                      "name": "_json_container_text"
+                      "name": "_json_value_text"
                     },
                     "named": true,
                     "value": "value_text"
@@ -3267,7 +3267,7 @@
     },
     {
       "type": "SYMBOL",
-      "name": "_json_container_quote"
+      "name": "_json_value_quote"
     },
     {
       "type": "SYMBOL",
@@ -3335,7 +3335,7 @@
     },
     {
       "type": "SYMBOL",
-      "name": "_json_container"
+      "name": "_json_value"
     },
     {
       "type": "SYMBOL",

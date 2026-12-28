@@ -51,6 +51,37 @@ bar=two
       (value_text))))
 
 ==================
+Comments keep escapes and references as plain text in every position
+==================
+# \a ${A}
+k#\${A?}=v ; \\ ${B}
+[a#\${C}]
+---
+
+(document
+  (comment
+    (comment_marker)
+    (comment_text))
+  (pair
+    key: (key
+      (key_text))
+    (comment
+      (comment_marker)
+      (comment_text))
+    value: (bare_value
+      (value_text))
+    (comment
+      (comment_marker)
+      (comment_text)))
+  (section
+    header: (section_header
+      name: (section_name
+        (section_text))
+      (comment
+        (comment_marker)
+        (comment_text)))))
+
+==================
 A BOM precedes two assignments separated by CRLF
 ==================
 ﻿a=1

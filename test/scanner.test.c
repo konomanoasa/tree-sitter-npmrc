@@ -47,11 +47,16 @@ static void *mock_realloc(void *buffer, size_t size) {
   return next;
 }
 
+static void *mock_calloc(size_t count, size_t size) {
+  return allocation_budget ? calloc(count, size) : NULL;
+}
+
 static void mock_free(void *buffer) {
   if (buffer == live_buffer) live_buffer = NULL;
   free(buffer);
 }
 
+#define ts_calloc mock_calloc
 #define ts_realloc mock_realloc
 #define ts_free mock_free
 #include "../src/scanner.c"
@@ -163,7 +168,7 @@ static void json_lookahead_releases_its_stack_even_if_growth_fails(void) {
   const bool valid[TOKEN_COUNT] = {
     [BARE_VALUE] = true,
     [SINGLE_QUOTE] = true,
-    [JSON_CONTAINER_QUOTE] = true,
+    [JSON_VALUE_QUOTE] = true,
   };
   enum State state = NORMAL;
   for (size_t budget = 0; budget <= 2; budget++) {
@@ -171,8 +176,7 @@ static void json_lookahead_releases_its_stack_even_if_growth_fails(void) {
     MockLexer mock = source(input);
     assert(tree_sitter_npmrc_external_scanner_scan(&state, &mock.lexer, valid));
     assert(
-      mock.lexer.result_symbol ==
-      (budget < 2 ? SINGLE_QUOTE : JSON_CONTAINER_QUOTE)
+      mock.lexer.result_symbol == (budget < 2 ? SINGLE_QUOTE : JSON_VALUE_QUOTE)
     );
     assert(mock.end == 1 && mock.offset == sizeof(input) / sizeof(*input) - 1);
     assert(!live_buffer && state == NORMAL);
@@ -180,7 +184,23 @@ static void json_lookahead_releases_its_stack_even_if_growth_fails(void) {
   allocation_budget = SIZE_MAX;
 }
 
+static void failed_creation_leaves_the_other_callbacks_safe(void) {
+  allocation_budget = 0;
+  void *payload = tree_sitter_npmrc_external_scanner_create();
+  allocation_budget = SIZE_MAX;
+  assert(!payload);
+  char buffer[TREE_SITTER_SERIALIZATION_BUFFER_SIZE] = {ODD_BACKSLASH};
+  tree_sitter_npmrc_external_scanner_deserialize(payload, buffer, 1);
+  assert(tree_sitter_npmrc_external_scanner_serialize(payload, buffer) == 0);
+  const bool valid[TOKEN_COUNT] = {[BARE_VALUE] = true};
+  MockLexer mock = source(L"a");
+  assert(!tree_sitter_npmrc_external_scanner_scan(payload, &mock.lexer, valid));
+  assert(mock.offset == 0);
+  tree_sitter_npmrc_external_scanner_destroy(payload);
+}
+
 int main(void) {
+  failed_creation_leaves_the_other_callbacks_safe();
   json_lookahead_releases_its_stack_even_if_growth_fails();
   only_the_first_section_dot_is_literal_after_restoring_state();
   mixed_value_blanks_share_lookahead_across_scans();

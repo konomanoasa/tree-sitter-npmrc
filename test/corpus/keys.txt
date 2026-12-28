@@ -114,6 +114,7 @@ Scope boundaries ignore blanks and colons only in complete references
 ==================
 @${A B}:x
 @${A B:x
+@\\\\${A:B}
 //${A:B}
 //${A:B
 ---
@@ -133,6 +134,14 @@ Scope boundaries ignore blanks and colons only in complete references
   (pair
     key: (key
       (key_text)
+      (escape)
+      (escape)
+      (variable_reference
+        name: (variable_name
+          (variable_name_text)))))
+  (pair
+    key: (key
+      (key_text)
       (variable_reference
         name: (variable_name
           (variable_name_text)))))
@@ -143,22 +152,35 @@ Scope boundaries ignore blanks and colons only in complete references
       (key_text))))
 
 ==================
-Blanks inside a scoped name remain inside the name leaf
+Blanks after a scope or a reference remain inside the following name leaf
 :cst
 ==================
 @t: a =x
+${A}  b =x
 ---
 
-0:0 - 0:8   document
-0:0 - 0:8     pair
-0:0 - 0:5       key: key
-0:0 - 0:2         scope: package_scope
-0:0 - 0:2           scope_text `@t`
-0:2 - 0:3         ":"
-0:3 - 0:5         key_text ` a`
-0:6 - 0:7       "="
-0:7 - 0:8       value: bare_value
-0:7 - 0:8         value_text `x`
+0:0  - 1:10   document
+0:0  - 0:8      pair
+0:0  - 0:5        key: key
+0:0  - 0:2          scope: package_scope
+0:0  - 0:2            scope_text `@t`
+0:2  - 0:3          ":"
+0:3  - 0:5          key_text ` a`
+0:6  - 0:7        "="
+0:7  - 0:8        value: bare_value
+0:7  - 0:8          value_text `x`
+1:0  - 1:10     pair
+1:0  - 1:7        key: key
+1:0  - 1:4          variable_reference
+1:0  - 1:1            "$"
+1:1  - 1:2            "{"
+1:2  - 1:3            name: variable_name
+1:2  - 1:3              variable_name_text `A`
+1:3  - 1:4            "}"
+1:4  - 1:7          key_text `  b`
+1:8  - 1:9        "="
+1:9  - 1:10       value: bare_value
+1:9  - 1:10         value_text `x`
 
 ==================
 The first colon delimits a package scope only when it follows a name
@@ -185,6 +207,38 @@ The first colon delimits a package scope only when it follows a name
 1:7 - 1:8       "="
 1:8 - 1:9       value: bare_value
 1:8 - 1:9         value_text `x`
+
+==================
+The last colon delimits a registry scope only after two slashes and a nonempty URI
+:cst
+==================
+/h:a=v
+//:a=v
+//::a=v
+---
+
+0:0 - 2:7   document
+0:0 - 0:6     pair
+0:0 - 0:4       key: key
+0:0 - 0:4         key_text `/h:a`
+0:4 - 0:5       "="
+0:5 - 0:6       value: bare_value
+0:5 - 0:6         value_text `v`
+1:0 - 1:6     pair
+1:0 - 1:4       key: key
+1:0 - 1:4         key_text `//:a`
+1:4 - 1:5       "="
+1:5 - 1:6       value: bare_value
+1:5 - 1:6         value_text `v`
+2:0 - 2:7     pair
+2:0 - 2:5       key: key
+2:0 - 2:3         scope: registry_scope
+2:0 - 2:3           scope_text `//:`
+2:3 - 2:4         ":"
+2:4 - 2:5         key_text `a`
+2:5 - 2:6       "="
+2:6 - 2:7       value: bare_value
+2:6 - 2:7         value_text `v`
 
 ==================
 A scope followed by an empty name is still a key
@@ -232,12 +286,18 @@ Brackets directly after a scope mark an array of the scoped key
 Only the last brackets after nonempty text mark an array
 ==================
 a[]b=x
+k[=w
 k[][]=v
 k []=y
 []=v
 ---
 
 (document
+  (pair
+    key: (key
+      (key_text))
+    value: (bare_value
+      (value_text)))
   (pair
     key: (key
       (key_text))
@@ -265,6 +325,7 @@ k []=y
 Brackets in a double-quoted key mark an array only if the quotes decode as JSON
 ==================
 "k\n[]"=x
+"k[]n"=w
 "k\x[]"=y
 "k"[]"=z
 ---
@@ -275,6 +336,11 @@ Brackets in a double-quoted key mark an array only if the quotes decode as JSON
       (key_text)
       (escape)
       (array_marker))
+    value: (bare_value
+      (value_text)))
+  (pair
+    key: (key
+      (key_text))
     value: (bare_value
       (value_text)))
   (pair

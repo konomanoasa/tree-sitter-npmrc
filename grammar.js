@@ -35,7 +35,7 @@ const nameModes = parts.flatMap((role) =>
 );
 const chunks = [
   ...parts.flatMap((part) => modes.map((mode) => `_${mode}_${part}`)),
-  "_json_container",
+  "_json_value",
   "_package_scope",
   "_registry_scope",
   ...nameModes.map(({ mode }) => `_${mode}_name`),
@@ -100,7 +100,7 @@ export default grammar({
     $._section_start,
     ...Object.keys(quotes).map((quote) => $[`_${quote}_quote`]),
     $._single_json_quote,
-    $._json_container_quote,
+    $._json_value_quote,
     $._package_start,
     $._registry_start,
     $._registry_delimiter,
@@ -201,10 +201,10 @@ export default grammar({
       choice(
         quoted($, "value"),
         seq(
-          alias($._json_container_quote, "'"),
+          alias($._json_value_quote, "'"),
           repeat1(
             choice(
-              alias($._json_container_text, $.value_text),
+              alias($._json_value_text, $.value_text),
               ...contentIssues($, "value"),
             ),
           ),

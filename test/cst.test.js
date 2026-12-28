@@ -43,10 +43,10 @@ test("variable names retain their source and split only escapes active in the en
       expected: [["variable_name_text", "a\\u0041"]],
     },
     {
-      source: `"\${\\n\\u0041?}"=v`,
+      source: `"\${\\n\\u0000?}"=v`,
       expected: [
         ["escape", "\\n"],
-        ["unicode_escape", "\\u0041"],
+        ["unicode_escape", "\\u0000"],
       ],
     },
     {
@@ -98,6 +98,11 @@ test("only literal separators after an assignment mark the affected setting", ()
       { line: `x=a ${separator} #tail`, owner: "pair", value: "a" },
       { line: `x= ${separator} `, owner: "pair", value: undefined },
       { line: `x="v"${separator}`, owner: "pair", value: '"v"' },
+      {
+        line: `x="${separator}é"`,
+        owner: "quoted_value",
+        value: `"${separator}é"`,
+      },
       { line: `x=${separator}'v'`, owner: "pair", value: "'v'" },
       {
         line: `x=a ${separator} b`,
@@ -233,6 +238,69 @@ test("only the first leading U+FEFF is excluded before classifying keys and head
   }
 });
 
+test("an embedded NUL is an ordinary character in comments, scopes, names and headers", () => {
+  const source = `#a\0b\n@a\0b:c\0d=\${a\0b}\n[a\0b]`;
+  const root = createParser().parse(source).rootNode;
+  assert.equal(root.hasError, false);
+  assert.deepEqual(
+    root
+      .descendantsOfType([
+        "comment_text",
+        "scope_text",
+        "key_text",
+        "variable_name_text",
+        "section_text",
+        "syntax_issue",
+      ])
+      .map((node) => [node.type, node.text]),
+    [
+      ["comment_text", "a\0b"],
+      ["scope_text", "@a\0b"],
+      ["key_text", "c\0d"],
+      ["variable_name_text", "a\0b"],
+      ["section_text", "a\0b"],
+    ],
+  );
+});
+
+test("keys and values exclude the ECMAScript blanks around them but keep those inside", () => {
+  const parser = createParser();
+  for (const { characters, excluded } of [
+    {
+      characters:
+        "\t\v\f \u00a0\u1680\u2000\u2003\u200a\u2028\u2029\u202f\u205f\u3000\ufeff",
+      excluded: true,
+    },
+    {
+      characters: "\b\x1f\u0085\x9f\u167f\u1fff\u2027\u202e\u205e\u2fff\ufefe",
+      excluded: false,
+    },
+    {
+      characters: "!\u00a1\u1681\u200b\u202a\u2030\u2060\u3001\uff00",
+      excluded: false,
+    },
+  ]) {
+    for (const character of characters) {
+      const code = character.codePointAt(0)?.toString(16);
+      const inside = character + character;
+      const around = excluded ? "" : character;
+      const root = parser.parse(
+        `a\n${character}\${K}${inside}k${character}=${character}v${inside}v${character}`,
+      ).rootNode;
+      assert.equal(root.hasError, false, code);
+      const pair = root.lastNamedChild;
+      const key = pair?.childForFieldName("key");
+      assert.equal(key?.text, `${around}\${K}${inside}k${around}`, code);
+      assert.equal(key?.lastChild?.text, `${inside}k${around}`, code);
+      assert.equal(
+        pair?.childForFieldName("value")?.text,
+        `${around}v${inside}v${around}`,
+        code,
+      );
+    }
+  }
+});
+
 function parseRanges(parser, source, ...ranges) {
   const nonempty = ranges.filter(([start, end]) => start < end);
   const includedRanges = (nonempty.length ? nonempty : ranges.slice(-1)).map(
@@ -313,12 +381,13 @@ test("single quotes expose a complete JSON string with optional spaces and tabs"
     },
     { inner: '""', expected: ['"', '"'] },
     { inner: '"a\\n', expected: ["value_text"] },
+    { inner: '"a\\', expected: ["value_text"] },
     { inner: '"a\\n"x', expected: ["value_text"] },
     { inner: '"a\\n\\x"', expected: ["value_text"] },
     { inner: '\u00a0"a\\n"', expected: ["value_text"] },
     { inner: '"a\\n"\f', expected: ["value_text"] },
   ]) {
-    const source = `x='${inner}'`;
+    const source = `x='${inner}' `;
     const root = parser.parse(source).rootNode;
     assert.equal(root.hasError, false, source);
     const value = root.firstNamedChild?.childForFieldName("value");
@@ -335,7 +404,7 @@ test("single-quoted numbers and complete JSON containers keep their original val
   const parser = createParser();
   for (const inner of [
     "123",
-    ` \t{"\${A?}": [true, false, null, -0.25E+3, {}, [], ["\${B}"]]} \t`,
+    ` \t{ "\${A?}" : [ true , false, null, -0.29E+3, {}, [ ] , ["\${B}"] ] } \t`,
     `["it's \\"#;\\"\\n\\u0041", {"name":"\${A}"}, 1e400]`,
   ]) {
     const root = parser.parse(`x='${inner}'`).rootNode;
@@ -368,13 +437,16 @@ test("JSON strings and malformed containers inside single quotes still allow ref
     `["\${A}", 01]`,
     `["\${A}", 1.]`,
     `["\${A}", -1e+]`,
+    `["\${A}", 1e+-1]`,
     `["\${A}", True]`,
+    `["\${A}", nul]`,
     `["\${A}", "\\u123"]`,
     `["\${A}\t"]`,
     `["\${A}"]\u00a0`,
     `["\${A}`,
     `{"\${A}": [1,2}}`,
     `{"\${A}" null}`,
+    `{:"\${A}"}`,
     `{key:"\${A}"}`,
     `{"k":"\${A}"}x`,
   ]) {
@@ -408,6 +480,7 @@ test("reference escaping uses decoded backslashes only when the context permits 
     { source: `x="\\u005c\${A}"`, expected: [] },
     { source: `x="\\\\\\u005c\${A}"`, expected: ["A"] },
     { source: `x="\\u005C\${A}\\x"`, expected: ["A"] },
+    { source: `x="\\u09af\\uAF90\\u0000\\\\\${A}"`, expected: [] },
     { source: `x="\\x\\\\\${A}"`, expected: ["A"] },
     { source: `x="\\\\\${A}\\u123"`, expected: ["A"] },
     { source: `x="\\\\\${A}\\u12fg"`, expected: ["A"] },
@@ -598,6 +671,35 @@ test("isolated surrogates stay with the innermost owner while split pairs remain
       root.descendantsOfType("variable_name").map((node) => node.text),
       ["a\ud800b", "😀"],
     );
+  }
+});
+
+test("the first and last surrogates are invalid alone and valid in pairs across chunks", () => {
+  const parser = createParser();
+  for (const { characters, expected } of [
+    { characters: "\ud7ff", expected: [] },
+    { characters: "\ud800", expected: ["\ud800"] },
+    { characters: "\udbff", expected: ["\udbff"] },
+    { characters: "\udc00", expected: ["\udc00"] },
+    { characters: "\udfff", expected: ["\udfff"] },
+    { characters: "\ue000", expected: [] },
+    { characters: "\ud800\udc00", expected: [] },
+    { characters: "\udbff\udfff", expected: [] },
+    { characters: "\udbff\ue000", expected: ["\udbff"] },
+    { characters: "\udc00\udfff", expected: ["\udc00\udfff"] },
+  ]) {
+    for (const bufferSize of [2, 3, 64]) {
+      const { rootNode: root } = parser.parse(`x=a${characters}b`, null, {
+        bufferSize,
+      });
+      const label = `${JSON.stringify(characters)} in ${bufferSize}`;
+      assert.equal(root.hasError, false, label);
+      assert.deepEqual(
+        root.descendantsOfType("invalid_encoding").map((node) => node.text),
+        expected,
+        label,
+      );
+    }
   }
 });
 

@@ -81,7 +81,7 @@ tag=#
 Matching outer quotes protect both markers and split JSON escapes
 ==================
 tag='next;#x'
-tag="a\"b\\c\t\u0042#x"
+tag="a\"b\\c\t\u0000#x"
 ---
 
 (document

@@ -10,6 +10,8 @@
 [Tree-sitter](https://tree-sitter.github.io/tree-sitter/) grammar for
 npm CLI 12.2.3 configuration files.
 
+This grammar was written from scratch.
+
 ## Installation
 
 ```sh
@@ -26,8 +28,9 @@ npm test
 ## Specifications
 
 - [npm CLI 12.2.3 configuration files](https://github.com/npm/cli/blob/v12.2.3/docs/lib/content/configuring-npm/npmrc.md)
-- [RFC 8259 JSON grammar](https://www.rfc-editor.org/rfc/rfc8259.html#section-2)
+- [RFC 8259](https://www.rfc-editor.org/rfc/rfc8259.html)
 
-## License
+## Licenses
 
-[MIT](LICENSE)
+- [MIT](LICENSE)
+- [Unicode License V3](LICENSE-UNICODE)

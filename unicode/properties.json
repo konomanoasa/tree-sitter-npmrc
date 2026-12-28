@@ -1,0 +1,17 @@
+{
+  "version": "18.0.0",
+  "sources": [
+    "https://www.unicode.org/Public/18.0.0/ucd/extracted/DerivedGeneralCategory.txt"
+  ],
+  "properties": {
+    "Space_Separator": [
+      [32, 32],
+      [160, 160],
+      [5760, 5760],
+      [8192, 8202],
+      [8239, 8239],
+      [8287, 8287],
+      [12288, 12288]
+    ]
+  }
+}

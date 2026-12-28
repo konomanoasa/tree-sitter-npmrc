@@ -9,7 +9,10 @@
       "file-types": [".npmrc"],
       "highlights": "queries/highlights.scm",
       "external-files": [
-        "src/tokens.h"
+        "src/tokens.h",
+        "unicode/characters.js",
+        "unicode/properties.json",
+        "unicode/ranges.js"
       ]
     }
   ],
