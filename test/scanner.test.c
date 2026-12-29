@@ -56,9 +56,16 @@ static void mock_free(void *buffer) {
   free(buffer);
 }
 
+#ifdef TREE_SITTER_REUSE_ALLOCATOR
+void *(*ts_current_calloc)(size_t, size_t) = mock_calloc;
+void *(*ts_current_realloc)(void *, size_t) = mock_realloc;
+void (*ts_current_free)(void *) = mock_free;
+#else
 #define ts_calloc mock_calloc
 #define ts_realloc mock_realloc
 #define ts_free mock_free
+#endif
+
 #include "../src/scanner.c"
 
 static void

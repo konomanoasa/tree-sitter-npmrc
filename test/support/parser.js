@@ -1,24 +1,34 @@
 import assert from "node:assert/strict";
 import { after } from "node:test";
-import Npmrc from "@konomanoasa/tree-sitter-npmrc";
 import Parser from "tree-sitter";
-import { createTreeSitter } from "../../scripts/tree-sitter.js";
-
-const runner = createTreeSitter();
-after(() => runner.close());
+import language from "../../bindings/node/index.js";
+import { buildParser, createTreeSitter } from "../../scripts/tree-sitter.js";
 
 export function createParser() {
   const parser = new Parser();
-  parser.setLanguage(Npmrc);
+  parser.setLanguage(language);
   return parser;
 }
 
+export function point(source, index) {
+  const lines = source.slice(0, index).split("\n");
+  return { row: lines.length - 1, column: lines.at(-1).length };
+}
+
+let runner;
+let library;
+after(() => runner?.close());
+
 export function parseUtf8(input, ...edits) {
+  runner ??= createTreeSitter();
+  library ??= buildParser(runner);
   const result = runner.run(
     [
       "parse",
-      "--grammar-path",
-      ".",
+      "--lib-path",
+      library,
+      "--lang-name",
+      "npmrc",
       "--encoding",
       "utf8",
       "--cst",
@@ -27,11 +37,7 @@ export function parseUtf8(input, ...edits) {
     { input },
   );
   assert.ifError(result.error);
+  assert.equal(result.signal, null);
   assert.equal(result.status, 0, result.stdout + result.stderr);
   return result.stdout;
-}
-
-export function point(source, index) {
-  const lines = source.slice(0, index).split("\n");
-  return { row: lines.length - 1, column: lines.at(-1).length };
 }

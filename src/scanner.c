@@ -261,7 +261,6 @@ static void skip_json_blanks(TSLexer *lexer) {
   while (lexer->lookahead == ' ' || lexer->lookahead == '\t') advance(lexer);
 }
 
-// An unfinished JSON string can consume the outer quote.
 static bool json_string_body(TSLexer *lexer, enum Part part, int32_t *last) {
   while (!boundary(lexer, part)) {
     const int32_t c = advance(lexer);
