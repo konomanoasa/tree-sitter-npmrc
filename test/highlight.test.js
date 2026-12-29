@@ -137,7 +137,7 @@ test("the CLI highlighter accepts the configured Tree-sitter and Neovim captures
       "--config-path",
       runner.configPath,
       "--scope",
-      "source.npmrc",
+      "source.ini.npmrc",
       "--quiet",
     ],
     { input: "@team:registry=example" },

@@ -60,7 +60,7 @@ test("grammar registrations match the supported languages", () => {
     {
       name: "npmrc",
       title: "npmrc",
-      scope: "source.npmrc",
+      scope: "source.ini.npmrc",
       path: ".",
       "file-types": [".npmrc"],
       highlights: "queries/highlights.scm",
