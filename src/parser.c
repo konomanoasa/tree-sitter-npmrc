@@ -10033,7 +10033,7 @@ TS_PUBLIC const TSLanguage *tree_sitter_npmrc(void) {
     .metadata = {
       .major_version = 0,
       .minor_version = 5,
-      .patch_version = 2,
+      .patch_version = 3,
     },
   };
   return &language;

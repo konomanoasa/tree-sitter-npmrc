@@ -1,5 +1,5 @@
 NAME := tree-sitter-npmrc
-VERSION := 0.5.2
+VERSION := 0.5.3
 DESCRIPTION := Tree-sitter grammar for npmrc.
 HOMEPAGE_URL := https://github.com/konomanoasa/tree-sitter-npmrc
 
